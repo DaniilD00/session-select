@@ -79,3 +79,8 @@ Deno.test("previewGiftCardDeduction: leave-3-SEK edge cases", () => {
   assertEquals(previewGiftCardDeduction(1, 2), { deducted: 0, remaining: 2 }); // price - 3 <= 0
   assertEquals(previewGiftCardDeduction(100, 100), { deducted: 100, remaining: 0 });
 });
+Deno.test("cleanGiftText: line breaks and tabs become single spaces", () => {
+  assertEquals(cleanGiftText("Grattis!\nKram Olle", 200), "Grattis! Kram Olle");
+  assertEquals(cleanGiftText("a\r\n\r\nb\tc", 200), "a b c");
+  assertEquals(cleanGiftText("a   b", 200), "a b");
+});

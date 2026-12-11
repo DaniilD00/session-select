@@ -93,11 +93,18 @@ export function previewGiftCardDeduction(balance: number, price: number): { dedu
   return { deducted, remaining: price - deducted };
 }
 
-// Free-text field from the buyer: drops control characters, trims, caps to
-// maxLen characters (code points, like Postgres char_length). Empty -> null.
+// Free-text field from the buyer (the greeting is a textarea): tabs and line
+// breaks become a single space so words are not glued together, other control
+// characters are dropped, runs of whitespace collapse to one space, then trim
+// and cap to maxLen characters (code points, like Postgres char_length).
+// Empty -> null.
 export function cleanGiftText(input: unknown, maxLen: number): string | null {
   if (typeof input !== "string") return null;
-  const cleaned = input.replace(/\p{Cc}/gu, "").trim();
+  const cleaned = input
+    .replace(/[\t\r\n]+/g, " ")
+    .replace(/\p{Cc}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
   const capped = Array.from(cleaned).slice(0, maxLen).join("").trim();
   return capped === "" ? null : capped;
 }
