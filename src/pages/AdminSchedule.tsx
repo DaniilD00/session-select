@@ -24,6 +24,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Lock, Unlock, Save, X, CheckCircle2, Clock, AlertCircle, ChevronDown, ChevronRight, RefreshCcw, Plus, UserPlus, Star, MessageSquare, Mail, Trash, Search } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmationEmailManager } from "@/components/booking/ConfirmationEmailManager";
+import GiftCardAdmin from "@/components/admin/GiftCardAdmin";
 import { ADMIN_TIME_OPTIONS, DURATION_OPTIONS_MINUTES, coveredSlotTimes, formatDurationLabel, formatSlotLabel } from "@/lib/duration";
 
 interface BookingDetails {
@@ -1644,6 +1645,9 @@ const AdminSchedule = ({ locationId = "solna" }: { locationId?: LocationId }) =>
             )}
           </CardContent>
         </Card>
+
+        {/* Gift cards (Ronneby only) */}
+        {locationId === "ronneby" && adminCode && <GiftCardAdmin adminCode={adminCode} />}
       </div>
 
       {/* Sticky Footer for Actions */}
