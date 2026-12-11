@@ -12,6 +12,9 @@ import { formatSlotLabel } from "@/lib/duration";
 export default function BookingSuccess() {
   const [searchParams] = useSearchParams();
   const sessionId = searchParams.get("session_id");
+  // Bookings fully paid with a gift card never visit Stripe, so they arrive
+  // with the booking id instead of a checkout session id.
+  const bookingId = searchParams.get("booking_id");
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
@@ -20,14 +23,16 @@ export default function BookingSuccess() {
 
   useEffect(() => {
     const verifyPayment = async () => {
-      if (!sessionId) {
+      if (!sessionId && !bookingId) {
         setLoading(false);
         return;
       }
 
       try {
         const { data, error } = await supabase.functions.invoke('verify-payment', {
-          body: { sessionId, location: config.id },
+          body: sessionId
+            ? { sessionId, location: config.id }
+            : { bookingId, location: config.id },
         });
 
         if (error) {
@@ -57,7 +62,7 @@ export default function BookingSuccess() {
     };
 
     verifyPayment();
-  }, [sessionId]);
+  }, [sessionId, bookingId]);
 
   if (loading) {
     return (
@@ -74,7 +79,7 @@ export default function BookingSuccess() {
     );
   }
 
-  if (!sessionId || !booking) {
+  if ((!sessionId && !bookingId) || !booking) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-primary/10 to-secondary/10 flex items-center justify-center">
         <Card className="w-full max-w-md">
@@ -162,6 +167,11 @@ export default function BookingSuccess() {
                 <p className="font-semibold text-lg text-primary">
                   {booking.total_price} SEK
                 </p>
+                {booking.gift_card_amount > 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    {t("success.giftCardAmount")} −{booking.gift_card_amount} SEK
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {t("booking.vatRow")}: {(booking.total_price * 0.25 / 1.25).toFixed(2)} SEK
                 </p>
@@ -183,7 +193,10 @@ export default function BookingSuccess() {
               <div className="space-y-2">
                 <p className="text-sm font-medium text-muted-foreground">{t("success.paymentDetails")}</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <p>{t("success.method")} {booking.payment_method}</p>
+                  <p>
+                    {t("success.method")}{" "}
+                    {booking.payment_method === "giftcard" ? t("success.paidWithGiftCard") : booking.payment_method}
+                  </p>
                   <p className="text-green-600 font-semibold">{t("success.status")} ✅ {t("success.paid")}</p>
                 </div>
               </div>

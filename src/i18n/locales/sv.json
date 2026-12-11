@@ -147,7 +147,28 @@
     "multiSlotDiscount": "Flera tider-rabatt",
     "multiSlotHint": "Boka upp till 4 tider i rad och få 10% rabatt",
     "moreSlotsAvailable": "Upp till {{count}} sammanhängande tider lediga från denna starttid",
-    "slotsMultiplier": "× {{count}} tider"
+    "slotsMultiplier": "× {{count}} tider",
+    "giftCard": {
+      "toggle": "Har du ett presentkort?",
+      "placeholder": "XXXX-XXXX-XXXX-XXXX",
+      "codeLabel": "Presentkortskod",
+      "apply": "Använd",
+      "remove": "Ta bort",
+      "summary": "Saldo {{balance}} kr · {{deducted}} kr dras av · {{left}} kr kvar på kortet",
+      "line": "Presentkort",
+      "toPay": "Att betala",
+      "confirm": "Bekräfta bokning",
+      "failedTitle": "Presentkortet kunde inte användas",
+      "errors": {
+        "not_found": "Presentkortet hittades inte. Kontrollera koden.",
+        "expired": "Presentkortet har gått ut.",
+        "empty": "Presentkortet har inget saldo kvar.",
+        "rate_limited": "För många försök. Vänta en stund och försök igen.",
+        "remainder_too_small": "Presentkortet kan inte användas för den här bokningen. Ändra bokningen eller betala utan presentkort.",
+        "inactive": "Presentkortet är inte aktivt.",
+        "unknown": "Presentkortet kunde inte användas. Försök igen."
+      }
+    }
   },
   "calendar": {
     "selectDate": "Välj ett datum",
@@ -184,7 +205,9 @@
     "toastDescription": "Din bokning är bekräftad. Du får snart en bekräftelse via e-post.",
     "toastFailTitle": "Verifiering av betalning misslyckades",
     "toastFailDescription": "Det uppstod ett problem med att verifiera din betalning. Kontakta supporten.",
-    "contactUs": "Kontakt & Plats"
+    "contactUs": "Kontakt & Plats",
+    "paidWithGiftCard": "Betalt med presentkort",
+    "giftCardAmount": "Presentkort"
   },
   "review": {
     "title": "Hur var din upplevelse?",

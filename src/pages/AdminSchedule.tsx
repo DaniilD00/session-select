@@ -34,6 +34,7 @@ interface BookingDetails {
   adults: number;
   children: number;
   totalPrice: number;
+  giftCardAmount?: number;
   paymentMethod: string;
   paymentStatus: string;
   reviewEmailSentAt?: string | null;
@@ -63,6 +64,7 @@ interface ExpiredPendingBooking {
   adults: number;
   children: number;
   total_price: number;
+  gift_card_amount?: number;
   payment_method: string;
   payment_status: string;
   created_at: string;
@@ -485,6 +487,7 @@ const AdminSchedule = ({ locationId = "solna" }: { locationId?: LocationId }) =>
             adults: booking.adults,
             children: booking.children,
             totalPrice: booking.total_price,
+            giftCardAmount: booking.gift_card_amount,
             paymentMethod: booking.payment_method,
             paymentStatus: booking.payment_status,
             reviewEmailSentAt: booking.review_email_sent_at,
@@ -1380,6 +1383,7 @@ const AdminSchedule = ({ locationId = "solna" }: { locationId?: LocationId }) =>
                                 </Badge>
                                 <Badge variant="outline">
                                   {booking.total_price} SEK
+                                  {(booking.gift_card_amount ?? 0) > 0 && ` · Presentkort −${booking.gift_card_amount} SEK`}
                                 </Badge>
                                 <span className="ml-auto text-xs opacity-60">{ageLabel}</span>
                               </div>
@@ -1505,7 +1509,9 @@ const AdminSchedule = ({ locationId = "solna" }: { locationId?: LocationId }) =>
                                     {slot.bookingDetails.adults + slot.bookingDetails.children} guests
                                   </Badge>
                                   <Badge variant="outline" className="bg-background">
-                                    {isLinkedSecondary ? "billed on primary slot" : `${slot.bookingDetails.totalPrice} SEK`}
+                                    {isLinkedSecondary
+                                      ? "billed on primary slot"
+                                      : `${slot.bookingDetails.totalPrice} SEK${(slot.bookingDetails.giftCardAmount ?? 0) > 0 ? ` · Presentkort −${slot.bookingDetails.giftCardAmount} SEK` : ""}`}
                                   </Badge>
                                 </div>
                                 <Button
@@ -1699,7 +1705,10 @@ const AdminSchedule = ({ locationId = "solna" }: { locationId?: LocationId }) =>
                 <Badge variant="outline">
                   {selectedBooking.details.adults + selectedBooking.details.children} guests
                 </Badge>
-                <Badge variant="outline">{selectedBooking.details.totalPrice} SEK</Badge>
+                <Badge variant="outline">
+                  {selectedBooking.details.totalPrice} SEK
+                  {(selectedBooking.details.giftCardAmount ?? 0) > 0 && ` · Presentkort −${selectedBooking.details.giftCardAmount} SEK`}
+                </Badge>
               </div>
               <div>
                 <p className="font-semibold">{selectedBooking.details.email}</p>

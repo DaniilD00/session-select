@@ -106,7 +106,7 @@ serve(async (req) => {
 
     const { data: incompleteBookings, error: incompleteError } = await supabaseClient
       .from(tables.bookings)
-      .select("id, booking_date, time_slot, payment_status, email, phone, adults, children, total_price, payment_method, created_at")
+      .select("id, booking_date, time_slot, payment_status, email, phone, adults, children, total_price, payment_method, created_at, gift_card_amount")
       .in("payment_status", ["pending", "cancelled", "failed"])
       .gte("created_at", threeDaysAgo)
       .order("created_at", { ascending: false });

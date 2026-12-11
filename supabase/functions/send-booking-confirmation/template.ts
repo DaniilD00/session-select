@@ -6,6 +6,8 @@ type BookingRecord = {
   children: number;
   total_people?: number;
   total_price: number;
+  // Portion of total_price covered by a gift card (null/0 = none).
+  gift_card_amount?: number | null;
   payment_method: string;
   payment_status?: string;
   id: string;
@@ -166,6 +168,18 @@ export const buildBookingConfirmationHtml = (
     ? options.customTotalPrice
     : booking.total_price;
 
+  // total_price is the price after promo; the card covers gift_card_amount of
+  // it and the guest paid the rest by card. Based on the booking row, not on
+  // customTotalPrice (an admin display override).
+  const giftCardAmount = Number(booking.gift_card_amount ?? 0);
+  const bookingTotal = Number(booking.total_price ?? 0);
+  const giftCardLinesHtml = giftCardAmount > 0
+    ? giftCardAmount >= bookingTotal
+      ? `<p style="margin:6px 0 0; color:#22c55e; font-size:13px; font-weight:600;">Betalt med presentkort</p>`
+      : `<p style="margin:8px 0 0; color:#cbd5e1; font-size:14px;">Presentkort <strong style="color:#22c55e;">−${giftCardAmount} SEK</strong></p>
+                  <p style="margin:4px 0 0; color:#cbd5e1; font-size:14px;">Betalt med kort <strong>${bookingTotal - giftCardAmount} SEK</strong></p>`
+    : "";
+
   const childrenLine = childrenCount ? ` + ${childrenCount} barn` : "";
   const phoneLine = booking.phone
     ? `<p style="margin:0; color:#cbd5f5;">Telefon: ${escapeHtml(booking.phone)}</p>`
@@ -237,6 +251,7 @@ export const buildBookingConfirmationHtml = (
                 <div style="flex:1 1 250px; background:rgba(30,41,59,0.6); border:1px solid rgba(56,189,248,0.2); border-radius:16px; padding:20px;">
                   <p style="margin:0 0 12px; color:#22d3ee; text-transform:uppercase; font-size:11px; letter-spacing:0.2em; font-weight:700;">💳 Betalning</p>
                   <p style="margin:0; font-size:28px; font-weight:700; color:#22d3ee;">${totalPrice} SEK</p>
+                  ${giftCardLinesHtml}
                   <p style="margin:8px 0 0; color:#cbd5e1; font-size:14px;">Status: <strong style="color:${statusHex};">${paymentContentText}</strong></p>
                   ${discountLine ? `<p style="margin:6px 0 0; color:#fbbf24; font-size:13px; font-weight:600;">🎟️ ${discountLine.replace('<p style="margin:8px 0 0; color:#cbd5f5;">Rabattkod: <strong>', '').replace('</strong></p>', '')}</p>` : ''}
                 </div>

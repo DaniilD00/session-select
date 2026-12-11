@@ -26,14 +26,17 @@ import {
   CheckCircle2
 } from "lucide-react";
 import { format } from "date-fns";
+import { useNavigate } from "react-router-dom";
 import { sv, enUS } from "date-fns/locale";
 import { BookingDetails, TimeSlot } from "./BookingModal";
 import { PersonSelector } from "./PersonSelector";
+import { GiftCardField, type AppliedGiftCard } from "./GiftCardField";
 import { TurnstileWidget, isCaptchaEnabled } from "./TurnstileWidget";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useSiteLocation } from "@/contexts/LocationContext";
 import { addMinutesToTime, formatSlotLabel } from "@/lib/duration";
+import { previewGiftCardDeduction, readFunctionError } from "@/lib/giftCard";
 
 interface BookingFormProps {
   bookingDetails: BookingDetails;
@@ -59,7 +62,8 @@ export const BookingForm = ({
   onClose,
 }: BookingFormProps) => {
   const { t, i18n } = useTranslation();
-  const { config } = useSiteLocation();
+  const { config, to: lp } = useSiteLocation();
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [promoInput, setPromoInput] = useState("");
@@ -77,12 +81,15 @@ export const BookingForm = ({
   const [captchaKey, setCaptchaKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [slotCount, setSlotCount] = useState(1);
+  const [appliedGiftCard, setAppliedGiftCard] = useState<AppliedGiftCard | null>(null);
   const { toast } = useToast();
 
   // Ronneby only: customers can book up to 4 consecutive 30-minute slots in
   // one checkout (e.g. a 1-hour session) for a 10% discount. Reset the
   // stepper whenever a new start time is picked.
   const supportsMultiSlot = config.id === "ronneby";
+  // Gift cards are Ronneby only as well.
+  const supportsGiftCards = config.id === "ronneby";
 
   useEffect(() => {
     setSlotCount(1);
@@ -126,6 +133,12 @@ export const BookingForm = ({
     ? Math.round((baseTotal * multiSlotDiscountPercent) / 100)
     : 0;
   const promoDiscountAmount = totalDiscountAmount - multiSlotDiscountAmount;
+
+  // Preview only: the server recalculates the deduction. The stored balance is
+  // what is available now, so changing guests/slots just recomputes it.
+  const { deducted: giftCardDeducted, remaining } = appliedGiftCard
+    ? previewGiftCardDeduction(appliedGiftCard.balance, discountedTotal)
+    : { deducted: 0, remaining: discountedTotal };
 
   const totalDurationMinutes = config.sessionMinutes * effectiveSlotCount;
   const timeRangeLabel = bookingDetails.timeSlot
@@ -215,6 +228,7 @@ export const BookingForm = ({
         paymentMethod: "card", // Default to card for Stripe Checkout initialization
         discountCode: discountCode,
         discountPercent: discountPercent,
+        giftCardCode: appliedGiftCard?.code ?? null,
         captchaToken: captchaToken,
       };
 
@@ -225,7 +239,33 @@ export const BookingForm = ({
 
       if (error) {
         console.error('Supabase function error:', error);
+        // create-payment answers 400 { code: "gift_card_invalid", reason } when
+        // the card cannot be used: drop it and tell the guest why.
+        const info = await readFunctionError(error);
+        if (info.code === 'gift_card_invalid') {
+          setAppliedGiftCard(null);
+          if (isCaptchaEnabled) {
+            setCaptchaToken(null);
+            setCaptchaKey((k) => k + 1);
+          }
+          toast({
+            title: t('booking.giftCard.failedTitle'),
+            description: t(`booking.giftCard.errors.${info.reason}`, {
+              defaultValue: t('booking.giftCard.errors.unknown'),
+            }),
+            variant: "destructive",
+          });
+          setSubmitting(false);
+          return;
+        }
         throw new Error(error.message || 'Failed to create payment session');
+      }
+
+      // The gift card covered the whole price: no Stripe, the booking is
+      // already confirmed.
+      if (data?.confirmed && data.bookingId) {
+        navigate(`${lp("/booking-success")}?booking_id=${data.bookingId}`);
+        return;
       }
 
       if (!data || !data.url) {
@@ -397,9 +437,21 @@ export const BookingForm = ({
                     </div>
                   </>
                 )}
+                {giftCardDeducted > 0 && (
+                  <>
+                    <div className="flex justify-between text-sm text-primary">
+                      <span>{t('booking.giftCard.line')}</span>
+                      <span>−{giftCardDeducted} SEK</span>
+                    </div>
+                    <div className="flex justify-between font-semibold text-lg">
+                      <span>{t('booking.giftCard.toPay')}</span>
+                      <span className="text-primary">{remaining} SEK</span>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>{t('booking.vatRow')}</span>
-                  <span>{(discountedTotal * 0.25 / 1.25).toFixed(2)} SEK</span>
+                  <span>{(remaining * 0.25 / 1.25).toFixed(2)} SEK</span>
                 </div>
                 <p className="text-xs text-muted-foreground text-right">{t('booking.inclVat')}</p>
               </div>
@@ -520,6 +572,15 @@ export const BookingForm = ({
             </Collapsible>
           </Card>
 
+          {supportsGiftCards && (
+            <GiftCardField
+              price={discountedTotal}
+              applied={appliedGiftCard}
+              onApply={setAppliedGiftCard}
+              onRemove={() => setAppliedGiftCard(null)}
+            />
+          )}
+
           {/* Contact Information */}
           <Card className="booking-card">
             <CardHeader>
@@ -600,7 +661,7 @@ export const BookingForm = ({
                         <p>För att en bokning ska vara giltig och fullständigt genomförd krävs en godkänd betalning. När du reserverar en tid hålls den preliminärt i 30 minuter. Om betalningen inte slutförs inom denna tidsram kommer tiden automatiskt att släppas och bli tillgänglig för andra kunder.</p>
                         
                         <h3 className="font-semibold text-foreground">2. Betalningsmetoder</h3>
-                        <p>Vi accepterar betalningar via vår säkra betalningspartner Stripe. Du kan betala med de vanligaste betal- och kreditkorten. Alla priser anges i Svenska Kronor (SEK) och inkluderar moms.</p>
+                        <p>Vi accepterar betalningar via vår säkra betalningspartner Stripe. Du kan betala med de vanligaste betal- och kreditkorten. Betalning kan även ske helt eller delvis med presentkort från Ready Pixel Go. Alla priser anges i Svenska Kronor (SEK) och inkluderar moms.</p>
                         
                         <h3 className="font-semibold text-foreground">3. Ombokning</h3>
                         <p>Vi förstår att planer kan ändras. Du kan boka om din tid kostnadsfritt genom att kontakta oss via telefon (<a href="tel:+46766147730" className="text-primary hover:underline font-medium">+46 76-614 77 30</a>) eller e-post (<a href="mailto:info@readypixelgo.se" className="text-primary hover:underline font-medium">info@readypixelgo.se</a>) senast 48 timmar innan din bokad tid startar. Vid ombokning senare än 48 timmar innan start kan vi tyvärr inte garantera att en kostnadsfri ändring är möjlig.</p>
@@ -635,7 +696,9 @@ export const BookingForm = ({
               size="lg"
               className="w-full booking-gradient text-primary-foreground hover:opacity-90 booking-spring h-14 text-lg font-semibold"
             >
-              {t('booking.completeBooking')} - {discountedTotal} SEK
+              {giftCardDeducted > 0 && remaining === 0
+                ? t('booking.giftCard.confirm')
+                : `${t('booking.completeBooking')} - ${remaining} SEK`}
             </Button>
           </div>
         </div>

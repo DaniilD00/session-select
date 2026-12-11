@@ -147,7 +147,28 @@
     "multiSlotDiscount": "Multi-slot discount",
     "multiSlotHint": "Book up to 4 slots in a row and get 10% off",
     "moreSlotsAvailable": "Up to {{count}} consecutive slots free from this start time",
-    "slotsMultiplier": "× {{count}} slots"
+    "slotsMultiplier": "× {{count}} slots",
+    "giftCard": {
+      "toggle": "Have a gift card?",
+      "placeholder": "XXXX-XXXX-XXXX-XXXX",
+      "codeLabel": "Gift card code",
+      "apply": "Apply",
+      "remove": "Remove",
+      "summary": "Balance {{balance}} SEK · {{deducted}} SEK applied · {{left}} SEK left on card",
+      "line": "Gift card",
+      "toPay": "To pay",
+      "confirm": "Confirm booking",
+      "failedTitle": "The gift card could not be used",
+      "errors": {
+        "not_found": "Gift card not found. Check the code.",
+        "expired": "This gift card has expired.",
+        "empty": "This gift card has no balance left.",
+        "rate_limited": "Too many attempts. Please wait a while and try again.",
+        "remainder_too_small": "The gift card can't be used for this booking. Change the booking or pay without the gift card.",
+        "inactive": "This gift card is not active.",
+        "unknown": "The gift card could not be used. Please try again."
+      }
+    }
   },
   "calendar": {
     "selectDate": "Select a Date",
@@ -184,7 +205,9 @@
     "toastDescription": "Your booking is confirmed. You'll receive an email confirmation shortly.",
     "toastFailTitle": "Payment Verification Failed",
     "toastFailDescription": "There was an issue verifying your payment. Please contact support.",
-    "contactUs": "Contact & Location"
+    "contactUs": "Contact & Location",
+    "paidWithGiftCard": "Paid with gift card",
+    "giftCardAmount": "Gift card"
   },
   "review": {
     "title": "How was your experience?",
