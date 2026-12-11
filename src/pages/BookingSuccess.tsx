@@ -174,7 +174,7 @@ export default function BookingSuccess() {
                 )}
                 {/* Moms is charged when the gift card is sold, so only the part paid by card carries it. */}
                 <p className="text-xs text-muted-foreground">
-                  {t("booking.vatRow")}:{((booking.total_price - (booking.gift_card_amount ?? 0)) * 0.25 / 1.25).toFixed(2)} SEK
+                  {t("booking.vatRow")}: {((booking.total_price - (booking.gift_card_amount ?? 0)) * 0.25 / 1.25).toFixed(2)} SEK
                 </p>
                 <p className="text-xs text-muted-foreground">{t("booking.inclVat")}</p>
               </div>
