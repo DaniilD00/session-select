@@ -50,6 +50,9 @@ interface SubPage {
   noindex?: boolean;
   // Bake this page's content into #root for crawlers (indexable pages only).
   content?: StaticPage;
+  // A closed location's copy redirects to the open venue's, like the pages
+  // with `content`. For pages that exist for the open venue only.
+  movesWhenClosed?: boolean;
 }
 
 const SUB_PAGES: SubPage[] = [
@@ -73,6 +76,20 @@ const SUB_PAGES: SubPage[] = [
     description: (c) =>
       `Så fungerar bokning och betalning hos Ready Pixel Go i ${c.city}: ombokning senast 48 timmar innan, avbokning, återbetalning och utebliven ankomst.`,
     content: "bokningspolicy",
+  },
+  {
+    segment: "presentkort",
+    title: (c) => `Presentkort – Ready Pixel Go ${c.city}`,
+    description: (c) =>
+      `Ge bort en upplevelse på Ready Pixel Go i ${c.city}. Välj belopp från 100 till 2000 kr – giltigt i 2 år. Kortet skickas som PDF direkt till din e-post.`,
+    movesWhenClosed: true,
+  },
+  {
+    segment: "presentkort/tack",
+    title: (c) => `Tack för ditt köp – Ready Pixel Go ${c.city}`,
+    description: () => "Tack för ditt köp.",
+    noindex: true,
+    movesWhenClosed: true,
   },
   {
     segment: "launch",
@@ -476,7 +493,7 @@ export function prerenderRoutes(): Plugin {
 
             for (const page of SUB_PAGES) {
               const routePath = base ? `${base}/${page.segment}` : page.segment;
-              if (target && page.content) {
+              if (target && (page.content || page.movesWhenClosed)) {
                 await redirect(routePath, localizedPath(target, `/${page.segment}`), page.title(target));
                 continue;
               }

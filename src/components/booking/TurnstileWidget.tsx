@@ -53,7 +53,7 @@ interface TurnstileWidgetProps {
   /** Called with the token when solved, and with null when it expires/errors. */
   onToken: (token: string | null) => void;
   /** Which form this protects; the server checks it so tokens can't be reused across forms. */
-  action: "booking" | "waitlist";
+  action: "booking" | "waitlist" | "giftcard";
   /** Force a look for pages that don't follow the site theme. */
   theme?: "light" | "dark";
 }

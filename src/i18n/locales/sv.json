@@ -209,6 +209,79 @@
     "paidWithGiftCard": "Betalt med presentkort",
     "giftCardAmount": "Presentkort"
   },
+  "giftCard": {
+    "eyebrow": "Presentkort",
+    "title": "Ge bort en upplevelse",
+    "subtitle": "Ett presentkort till Ready Pixel Go i {{city}}. Välj belopp, skriv en hälsning och få kortet som PDF direkt i din inkorg.",
+    "form": {
+      "amountLegend": "Välj belopp",
+      "amountValue": "{{amount}} kr",
+      "customAmount": "Annat belopp",
+      "customAmountLabel": "Eget belopp i hela kronor",
+      "customAmountPlaceholder": "t.ex. 750",
+      "customAmountHint": "Hela kronor, {{min}}–{{max}} kr",
+      "customAmountError": "Ange ett helt belopp mellan {{min}} och {{max}} kr.",
+      "emailLabel": "Din e-postadress",
+      "emailHint": "Presentkortet skickas hit som PDF.",
+      "emailError": "Ange en giltig e-postadress.",
+      "optional": "valfritt",
+      "recipientLabel": "Till",
+      "recipientPlaceholder": "Vem ska få presentkortet?",
+      "senderLabel": "Från",
+      "senderPlaceholder": "Ditt namn",
+      "messageLabel": "Hälsning",
+      "messagePlaceholder": "Skriv några rader till mottagaren",
+      "termsPrefix": "Jag godkänner ",
+      "termsLink": "användarvillkoren",
+      "termsError": "Du måste godkänna villkoren för att fortsätta.",
+      "submit": "Gå till betalning – {{amount}} kr",
+      "submitNoAmount": "Gå till betalning",
+      "submitting": "Startar betalning…",
+      "secure": "Betalningen sker säkert via Stripe."
+    },
+    "info": {
+      "title": "Bra att veta",
+      "items": [
+        "Giltigt i 2 år från köpet",
+        "Gäller på Ready Pixel Go i Ronneby",
+        "Kan användas till flera bokningar",
+        "Kan inte bytas mot kontanter"
+      ]
+    },
+    "preview": {
+      "label": "Förhandsvisning av presentkortet",
+      "title": "Presentkort",
+      "to": "Till",
+      "from": "Från",
+      "validUntil": "Giltigt t.o.m. {{date}}",
+      "venue": "Ready Pixel Go {{city}}"
+    },
+    "errors": {
+      "title": "Betalningen kunde inte startas",
+      "generic": "Något gick fel. Försök igen om en stund.",
+      "rateLimited": "För många försök. Vänta en stund och försök igen.",
+      "captcha": "Verifieringen misslyckades. Försök igen."
+    },
+    "thanks": {
+      "loading": "Hämtar ditt presentkort…",
+      "title": "Tack för ditt köp!",
+      "subtitle": "Ditt presentkort är klart.",
+      "amountLabel": "Belopp",
+      "codeLabel": "Presentkortskod",
+      "copy": "Kopiera koden",
+      "copied": "Koden är kopierad",
+      "copyFailed": "Kunde inte kopiera. Markera koden och kopiera manuellt.",
+      "sentTo": "Skickat till {{email}}",
+      "howTo": "Ange koden under ”Har du ett presentkort?” när du bokar.",
+      "bookNow": "Boka nu",
+      "processingTitle": "Betalningen behandlas",
+      "processing": "Betalningen behandlas – du får ett mejl när den är klar",
+      "notFoundTitle": "Vi hittade inget köp",
+      "notFound": "Vi hittade inget köp med den här länken. Har du precis betalat får du ett mejl med ditt presentkort inom kort.",
+      "backToGiftCards": "Till presentkorten",
+      "home": "Till startsidan"
+    }
+  },
   "review": {
     "title": "Hur var din upplevelse?",
     "subtitle": "Vi skulle uppskatta din feedback – det tar bara ~1 minut.",
@@ -429,7 +502,8 @@
       "home": "Startsida",
       "privacy": "Integritetspolicy",
       "termsOfService": "Användarvillkor",
-      "bookingPolicy": "Bokning & betalning"
+      "bookingPolicy": "Bokning & betalning",
+      "giftCard": "Presentkort"
     },
     "hero": {
       "eyebrow": "Nu öppet · {{address}}",

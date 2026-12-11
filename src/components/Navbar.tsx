@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Menu, X, ChevronDown, MapPin, Globe } from "lucide-react";
+import { Menu, X, ChevronDown, MapPin, Globe, Gift } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSiteLocation } from "@/contexts/LocationContext";
 import { LOCATIONS, homePath } from "@/config/locations";
@@ -33,6 +33,8 @@ export const Navbar = () => {
   const trimSlash = (p: string) => p.replace(/\/+$/, "") || "/";
   const isHome = trimSlash(location.pathname) === trimSlash(home);
   const openLocations = Object.values(LOCATIONS).filter((l) => l.enabled && !l.closed);
+  // Gift cards are sold for Ronneby only.
+  const showGiftCard = config.id === "ronneby";
 
   useEffect(() => {
     const handleScroll = () => setScrollY(window.scrollY);
@@ -132,6 +134,15 @@ export const Navbar = () => {
         )}
 
         <div className="flex items-center gap-1 sm:gap-2">
+          {showGiftCard && (
+            <Link
+              to={lp("/presentkort")}
+              className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground md:inline-flex"
+            >
+              <Gift className="h-4 w-4" />
+              {t("landing.nav.giftCard")}
+            </Link>
+          )}
           <ThemeToggle className="hidden sm:inline-flex" />
           <button
             type="button"
@@ -182,6 +193,12 @@ export const Navbar = () => {
             ) : (
               <Link to={home} onClick={scrollToTop} className="rounded-lg py-2.5 font-medium text-foreground/85 hover:text-foreground">
                 {t("landing.nav.home")}
+              </Link>
+            )}
+
+            {showGiftCard && (
+              <Link to={lp("/presentkort")} onClick={scrollToTop} className="rounded-lg py-2.5 font-medium text-foreground/85 hover:text-foreground">
+                {t("landing.nav.giftCard")}
               </Link>
             )}
 

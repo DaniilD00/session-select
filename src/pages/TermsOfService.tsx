@@ -56,14 +56,21 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold text-white mb-3">7. Ändringar av villkor</h2>
+            <h2 className="text-xl font-semibold text-white mb-3">7. Presentkort</h2>
+            <p>
+              Presentkort är giltiga i 2 år från köpdatum och gäller endast på Ready Pixel Go i Ronneby. Ett presentkort kan användas till flera bokningar, även vid bokning via telefon eller på plats, och kan inte bytas mot kontanter. Vill du avboka en bokning som betalats med presentkort, kontakta oss – ordinarie återbetalningsregler gäller och godkänt belopp förs tillbaka till presentkortet.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-semibold text-white mb-3">8. Ändringar av villkor</h2>
             <p>
               Vi förbehåller oss rätten att när som helst uppdatera dessa användarvillkor. De villkor som var publicerade vid tidpunkten för din bokning är de som gäller för ditt besök.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold text-white mb-3">8. Kontakt</h2>
+            <h2 className="text-xl font-semibold text-white mb-3">9. Kontakt</h2>
             <p>
               Om du har frågor om våra användarvillkor, vänligen kontakta oss på:
               <br />

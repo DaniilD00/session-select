@@ -209,6 +209,79 @@
     "paidWithGiftCard": "Paid with gift card",
     "giftCardAmount": "Gift card"
   },
+  "giftCard": {
+    "eyebrow": "Gift card",
+    "title": "Give an experience",
+    "subtitle": "A gift card for Ready Pixel Go in {{city}}. Pick an amount, write a greeting and get the card as a PDF straight to your inbox.",
+    "form": {
+      "amountLegend": "Choose an amount",
+      "amountValue": "{{amount}} SEK",
+      "customAmount": "Other amount",
+      "customAmountLabel": "Custom amount in whole kronor",
+      "customAmountPlaceholder": "e.g. 750",
+      "customAmountHint": "Whole kronor, {{min}}–{{max}} SEK",
+      "customAmountError": "Enter a whole amount between {{min}} and {{max}} SEK.",
+      "emailLabel": "Your email address",
+      "emailHint": "The gift card is sent here as a PDF.",
+      "emailError": "Enter a valid email address.",
+      "optional": "optional",
+      "recipientLabel": "To",
+      "recipientPlaceholder": "Who is the gift card for?",
+      "senderLabel": "From",
+      "senderPlaceholder": "Your name",
+      "messageLabel": "Greeting",
+      "messagePlaceholder": "Write a few lines to the recipient",
+      "termsPrefix": "I accept the ",
+      "termsLink": "terms of use",
+      "termsError": "You must accept the terms to continue.",
+      "submit": "Go to payment – {{amount}} SEK",
+      "submitNoAmount": "Go to payment",
+      "submitting": "Starting payment…",
+      "secure": "Payment is handled securely by Stripe."
+    },
+    "info": {
+      "title": "Good to know",
+      "items": [
+        "Valid for 2 years from purchase",
+        "Valid at Ready Pixel Go in Ronneby",
+        "Can be used for several bookings",
+        "Cannot be exchanged for cash"
+      ]
+    },
+    "preview": {
+      "label": "Gift card preview",
+      "title": "Gift card",
+      "to": "To",
+      "from": "From",
+      "validUntil": "Valid until {{date}}",
+      "venue": "Ready Pixel Go {{city}}"
+    },
+    "errors": {
+      "title": "The payment could not be started",
+      "generic": "Something went wrong. Please try again in a moment.",
+      "rateLimited": "Too many attempts. Please wait a moment and try again.",
+      "captcha": "Verification failed. Please try again."
+    },
+    "thanks": {
+      "loading": "Fetching your gift card…",
+      "title": "Thank you for your purchase!",
+      "subtitle": "Your gift card is ready.",
+      "amountLabel": "Amount",
+      "codeLabel": "Gift card code",
+      "copy": "Copy code",
+      "copied": "Code copied",
+      "copyFailed": "Could not copy. Select the code and copy it manually.",
+      "sentTo": "Sent to {{email}}",
+      "howTo": "Enter the code under “Have a gift card?” when you book.",
+      "bookNow": "Book now",
+      "processingTitle": "Payment is being processed",
+      "processing": "Payment is being processed – you will get an email when it is ready",
+      "notFoundTitle": "We couldn’t find a purchase",
+      "notFound": "We couldn’t find a purchase for this link. If you have just paid, your gift card will arrive by email shortly.",
+      "backToGiftCards": "Back to gift cards",
+      "home": "Back to the start page"
+    }
+  },
   "review": {
     "title": "How was your experience?",
     "subtitle": "We'd love your feedback – it only takes ~1 minute.",
@@ -429,7 +502,8 @@
       "home": "Home",
       "privacy": "Privacy policy",
       "termsOfService": "Terms of service",
-      "bookingPolicy": "Booking & payment"
+      "bookingPolicy": "Booking & payment",
+      "giftCard": "Gift card"
     },
     "hero": {
       "eyebrow": "Now open · {{address}}",

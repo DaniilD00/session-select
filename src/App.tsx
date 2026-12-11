@@ -25,6 +25,8 @@ const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const BookingPolicy = lazy(() => import("./pages/BookingPolicy"));
 const Review = lazy(() => import("./pages/Review"));
+const GiftCard = lazy(() => import("./pages/GiftCard"));
+const GiftCardThanks = lazy(() => import("./pages/GiftCardThanks"));
 
 const queryClient = new QueryClient();
 
@@ -45,6 +47,8 @@ const publicRoutes: { path: string; element: ReactNode }[] = [
   { path: "/anvandarvillkor", element: s(<TermsOfService />) },
   { path: "/bokningspolicy", element: s(<BookingPolicy />) },
   { path: "/review", element: s(<Review />) },
+  { path: "/presentkort", element: s(<GiftCard />) },
+  { path: "/presentkort/tack", element: s(<GiftCardThanks />) },
 ];
 
 const withPrefix = (prefix: string, path: string) =>
@@ -54,11 +58,14 @@ const withPrefix = (prefix: string, path: string) =>
 // redirect to Ronneby's — the same moves scripts/prerender-routes.ts bakes into
 // the static HTML for crawlers. Solna's token pages (review, unsubscribe,
 // booking-success, …) stay live so links in already-sent emails keep working.
+// Gift cards are Ronneby only, so their pages never render on the Solna root.
 const SOLNA_REDIRECTS: Record<string, string> = {
   "/": "/ronneby/",
   "/integritetspolicy": "/ronneby/integritetspolicy/",
   "/anvandarvillkor": "/ronneby/anvandarvillkor/",
   "/bokningspolicy": "/ronneby/bokningspolicy/",
+  "/presentkort": "/ronneby/presentkort/",
+  "/presentkort/tack": "/ronneby/presentkort/tack/",
 };
 
 const solnaElement = (path: string, element: ReactNode) =>

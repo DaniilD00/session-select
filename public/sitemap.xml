@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Solna closed permanently in Sept 2026: its pages (/, /integritetspolicy/,
-     /anvandarvillkor/, /bokningspolicy/) now redirect to Ronneby's and are
+     /anvandarvillkor/, /bokningspolicy/, /presentkort/) now redirect to Ronneby's and are
      left out here, since a sitemap should only list pages that answer 200. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
@@ -25,6 +25,12 @@
       <image:loc>https://readypixelgo.se/carousel_media/ronneby/ronneby-full-room-800.webp</image:loc>
       <image:title>Hela spelrummet hos Ready Pixel Go Ronneby</image:title>
     </image:image>
+  </url>
+  <url>
+    <loc>https://readypixelgo.se/ronneby/presentkort/</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://readypixelgo.se/ronneby/bokningspolicy/</loc>
