@@ -5,8 +5,8 @@
 #   bash supabase/sql-tests/run-gift-card-sql-tests.sh
 #
 # These SQL files are DESTRUCTIVE (they truncate gift card tables, delete all
-# bookings and replace functions). They live in supabase/sql-tests, not
-# supabase/tests, so `supabase test db` never picks them up, and each file
+# bookings and replace functions). They live in supabase/sql-tests, outside the
+# folder that `supabase test db` reads, so it never picks them up, and each file
 # refuses to run unless giftcard.tests=on is set. Only this script sets it,
 # and only against the throwaway container. Never point them at a real database.
 
