@@ -2,11 +2,97 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@14.21.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getLocation, getTables } from "../_shared/locations.ts";
+import { activateGiftCardFromSession, stripeId, voidGiftCardByPaymentIntent } from "../_shared/giftcardActivation.ts";
+import { claimAndSendGiftCardEmail } from "../_shared/giftcardEmail.ts";
 
 const logStep = (step: string, details?: any) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
   console.log(`[STRIPE-WEBHOOK] ${step}${detailsStr}`);
 };
+
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" }, status });
+
+// Gift card purchases (metadata.kind === "giftcard") and refunds/disputes of
+// them. Returns null for every other event so the booking handling below runs
+// exactly as before.
+async function handleGiftCardEvent(event: Stripe.Event): Promise<Response | null> {
+  const isCheckoutEvent =
+    event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded";
+  const isChargeEvent = event.type === "charge.dispute.created" || event.type === "charge.refunded";
+  if (!isCheckoutEvent && !isChargeEvent) return null;
+
+  if (isCheckoutEvent) {
+    const session = event.data.object as Stripe.Checkout.Session;
+    if (session.metadata?.kind !== "giftcard") return null;
+
+    logStep("Gift card checkout event", { type: event.type, sessionId: session.id, paymentStatus: session.payment_status });
+    if (session.payment_status !== "paid") {
+      logStep("Gift card payment not completed, skipping", { paymentStatus: session.payment_status });
+      return jsonResponse({ received: true });
+    }
+
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+      { auth: { persistSession: false } }
+    );
+    try {
+      let card = await activateGiftCardFromSession(supabase, {
+        id: session.id,
+        payment_status: session.payment_status,
+        payment_intent: session.payment_intent as string | { id: string } | null,
+      });
+      if (!card) {
+        // Already activated (verify-giftcard-payment got there first, or this is a retry).
+        const { data, error } = await supabase
+          .from("gift_cards")
+          .select("*")
+          .eq("stripe_session_id", session.id)
+          .maybeSingle();
+        if (error) throw new Error(`Loading gift card failed: ${error.message}`);
+        card = data;
+      }
+      if (!card) {
+        // Retrying cannot create the row; the log is the alert.
+        logStep("ERROR: gift card not found for paid session", { sessionId: session.id });
+        return jsonResponse({ received: true, warning: "gift card not found" });
+      }
+
+      const outcome = await claimAndSendGiftCardEmail(supabase, card.id);
+      logStep("Gift card email outcome", { cardId: card.id, outcome });
+      if (outcome === "failed") {
+        // 500 makes Stripe retry the event; the email claim is released on failure.
+        return new Response("Gift card email failed", { status: 500 });
+      }
+      return jsonResponse({ received: true });
+    } catch (err) {
+      logStep("ERROR handling gift card checkout", { error: err instanceof Error ? err.message : String(err) });
+      return new Response("Gift card processing failed", { status: 500 });
+    }
+  }
+
+  // charge.dispute.created / charge.refunded: void the card sold in that payment.
+  // Booking charges refund too, so no matching card is not an error.
+  const paymentIntentId = stripeId(
+    (event.data.object as { payment_intent?: string | { id: string } | null }).payment_intent
+  );
+  if (!paymentIntentId) return jsonResponse({ received: true });
+
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL") ?? "",
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+    { auth: { persistSession: false } }
+  );
+  try {
+    const voided = await voidGiftCardByPaymentIntent(supabase, paymentIntentId, event.type);
+    logStep("Gift card void check", { type: event.type, voided });
+    return jsonResponse({ received: true });
+  } catch (err) {
+    logStep("ERROR voiding gift card", { error: err instanceof Error ? err.message : String(err) });
+    return new Response("Gift card processing failed", { status: 500 });
+  }
+}
 
 serve(async (req) => {
   // Only accept POST
@@ -43,6 +129,9 @@ serve(async (req) => {
   }
 
   logStep("Event received", { type: event.type, id: event.id });
+
+  const giftCardResponse = await handleGiftCardEvent(event);
+  if (giftCardResponse) return giftCardResponse;
 
   // Only handle checkout.session.completed
   if (event.type === "checkout.session.completed") {

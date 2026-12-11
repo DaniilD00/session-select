@@ -76,6 +76,21 @@ verify_jwt = false
 [functions.stripe-webhook]
 verify_jwt = false
 
+[functions.create-giftcard-payment]
+verify_jwt = false
+
+[functions.verify-giftcard-payment]
+verify_jwt = false
+
+[functions.send-giftcard-email]
+verify_jwt = false
+
+[functions.check-gift-card]
+verify_jwt = false
+
+[functions.admin-gift-cards]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 inspector_port = 54327
