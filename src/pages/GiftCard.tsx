@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Check, Loader2, Lock } from "lucide-react";
@@ -76,6 +76,22 @@ const GiftCard = () => {
     setCaptchaToken(null);
     setCaptchaKey((k) => k + 1);
   };
+
+  // Coming back from Stripe with the browser's Back button can restore this page
+  // from the back/forward cache, frozen mid-submit with a used (single-use)
+  // Turnstile token. Reset both so the buyer can submit again.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setSubmitting(false);
+      if (isCaptchaEnabled) {
+        setCaptchaToken(null);
+        setCaptchaKey((k) => k + 1);
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   const errorMessage = (serverError?: string) => {
     const msg = (serverError ?? "").toLowerCase();

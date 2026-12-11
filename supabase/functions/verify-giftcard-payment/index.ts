@@ -3,7 +3,8 @@
 // the session from Stripe; if it is a paid gift card purchase, activates the
 // card (the webhook may not have arrived yet), makes sure the email goes out and
 // returns what the page shows. Only ever returns a code for a paid session whose
-// metadata.kind is "giftcard": a booking session id gets a 404.
+// metadata.kind is "giftcard": a booking session id gets a 404. A card that was
+// voided (purchase refunded or disputed) gets { status: "void" } and no code.
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@14.21.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
@@ -90,6 +91,12 @@ serve(async (req) => {
         .maybeSingle();
       if (error) throw new Error(`Loading gift card failed: ${error.message}`);
       card = data;
+    }
+
+    // Refunded / disputed purchase: the card is not valid. Never return its code.
+    if (card?.status === "void") {
+      logStep("Card is void", { sessionId, cardId: card.id });
+      return json({ status: "void" });
     }
 
     if (!card || card.status !== "active" || !card.code || !card.expires_at) {

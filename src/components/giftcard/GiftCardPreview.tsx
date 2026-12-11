@@ -120,6 +120,7 @@ export function GiftCardPreview({
 
         <div className="rounded-xl border border-dashed border-[#22d3ee]/45 bg-[#22d3ee]/[0.06] px-3 py-3 text-center">
           <p
+            data-cs-mask
             className={cn(
               "whitespace-nowrap font-mono text-[clamp(0.8125rem,4.4vw,1.0625rem)] font-bold tracking-[0.1em] sm:text-xl sm:tracking-[0.14em]",
               isPlaceholder ? "text-white/45" : "text-[#22d3ee]"

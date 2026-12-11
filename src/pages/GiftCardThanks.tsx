@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, Clock, Copy, Gift, Loader2, SearchX } from "lucide-react";
+import { CheckCircle2, Clock, Copy, Gift, Loader2, SearchX, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Footer } from "@/components/landing/Footer";
 import { GiftCardPreview } from "@/components/giftcard/GiftCardPreview";
@@ -26,6 +26,7 @@ type View =
   | { kind: "loading" }
   | { kind: "active"; card: ActiveCard }
   | { kind: "processing" }
+  | { kind: "void" }
   | { kind: "notFound" };
 
 // supabase-js reports a non-2xx answer as an error whose `context` is the
@@ -77,6 +78,11 @@ const GiftCardThanks = () => {
           }
           // Any other failure (network, 5xx) is treated like "not ready yet".
         } else {
+          // Purchase refunded or disputed: the card is not valid. Stop polling.
+          if ((data as { status?: unknown } | null)?.status === "void") {
+            setView({ kind: "void" });
+            return;
+          }
           const card = toActiveCard(data);
           if (card) {
             setView({ kind: "active", card });
@@ -138,6 +144,16 @@ const GiftCardThanks = () => {
       <Button asChild size="lg" variant="outline" className="h-12 rounded-full px-7 font-semibold">
         <Link to={lp("/")}>{t("giftCard.thanks.home")}</Link>
       </Button>
+    );
+  } else if (view.kind === "void") {
+    content = message(
+      <XCircle className="h-7 w-7" aria-hidden="true" />,
+      t("giftCard.thanks.voidTitle"),
+      t("giftCard.thanks.void"),
+      <Button asChild size="lg" variant="outline" className="h-12 rounded-full px-7 font-semibold">
+        <Link to={lp("/")}>{t("giftCard.thanks.home")}</Link>
+      </Button>,
+      true
     );
   } else if (view.kind === "notFound") {
     content = message(

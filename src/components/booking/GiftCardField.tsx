@@ -98,6 +98,7 @@ export const GiftCardField = ({ price, applied, onApply, onRemove }: GiftCardFie
               placeholder={t("booking.giftCard.placeholder")}
               aria-label={t("booking.giftCard.codeLabel")}
               value={input}
+              data-cs-mask
               autoComplete="off"
               autoCapitalize="characters"
               onChange={(e) => {

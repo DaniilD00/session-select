@@ -343,7 +343,10 @@ serve(async (req) => {
     const requestOrigin = req.headers.get("origin") || "";
     const redirectBase = ALLOWED_ORIGINS.includes(requestOrigin) ? requestOrigin : ALLOWED_ORIGINS[0];
 
-    const paymentMethod = String(bookingData.paymentMethod || "card").slice(0, 20);
+    // Never trust a client-supplied payment method. Stripe checkouts are "card";
+    // a booking fully covered by a gift card is switched to "giftcard" afterwards
+    // by checkoutWithGiftCard (_shared/giftcardRedeem.ts).
+    const paymentMethod = "card";
 
     const timeRangeLabel = slotCount > 1
       ? `${slotTimes[0]}-${fromMinutes(toMinutes(slotTimes[0]) + durationMinutes)}`

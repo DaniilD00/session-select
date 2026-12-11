@@ -258,7 +258,7 @@ const GiftCardDetail = ({ adminCode, cardId, onChanged }: DetailProps) => {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="font-mono text-lg font-semibold">{card.code ? formatGiftCardCode(card.code) : "–"}</span>
+        <span data-cs-mask className="font-mono text-lg font-semibold">{card.code ? formatGiftCardCode(card.code) : "–"}</span>
         <Badge variant={status.variant}>{status.label}</Badge>
         <span className="ml-auto text-sm">
           Saldo <strong>{kr(card.balance)}</strong>
@@ -514,6 +514,7 @@ const GiftCardAdmin = ({ adminCode }: GiftCardAdminProps) => {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={searchInput}
+                data-cs-mask
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Sök kod, e-post eller namn"
                 aria-label="Sök presentkort"
@@ -572,7 +573,7 @@ const GiftCardAdmin = ({ adminCode }: GiftCardAdminProps) => {
                         className="cursor-pointer border-b align-top last:border-b-0 hover:bg-muted/50"
                       >
                         <td className="whitespace-nowrap px-3 py-2">
-                          <button type="button" className="font-mono underline-offset-2 hover:underline focus-visible:underline">
+                          <button type="button" data-cs-mask className="font-mono underline-offset-2 hover:underline focus-visible:underline">
                             {card.code ? formatGiftCardCode(card.code) : "–"}
                           </button>
                         </td>

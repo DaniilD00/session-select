@@ -276,6 +276,8 @@
       "bookNow": "Boka nu",
       "processingTitle": "Betalningen behandlas",
       "processing": "Betalningen behandlas – du får ett mejl när den är klar",
+      "voidTitle": "Köpet har återbetalats",
+      "void": "Det här köpet har återbetalats eller avbrutits, så presentkortet är inte giltigt. Tror du att något är fel? Kontakta oss på info@readypixelgo.se.",
       "notFoundTitle": "Vi hittade inget köp",
       "notFound": "Vi hittade inget köp med den här länken. Har du precis betalat får du ett mejl med ditt presentkort inom kort.",
       "backToGiftCards": "Till presentkorten",

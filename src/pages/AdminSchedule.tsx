@@ -1384,7 +1384,10 @@ const AdminSchedule = ({ locationId = "solna" }: { locationId?: LocationId }) =>
                                 </Badge>
                                 <Badge variant="outline">
                                   {booking.total_price} SEK
-                                  {(booking.gift_card_amount ?? 0) > 0 && ` · Presentkort −${booking.gift_card_amount} SEK`}
+                                  {/* Cancelled/failed rows were already refunded to the card by the trigger. */}
+                                  {(booking.gift_card_amount ?? 0) > 0 &&
+                                    (booking.payment_status === "pending" || booking.payment_status === "paid") &&
+                                    ` · Presentkort −${booking.gift_card_amount} SEK`}
                                 </Badge>
                                 <span className="ml-auto text-xs opacity-60">{ageLabel}</span>
                               </div>

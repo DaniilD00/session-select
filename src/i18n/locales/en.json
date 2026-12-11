@@ -276,6 +276,8 @@
       "bookNow": "Book now",
       "processingTitle": "Payment is being processed",
       "processing": "Payment is being processed – you will get an email when it is ready",
+      "voidTitle": "This purchase was refunded",
+      "void": "This purchase was refunded or cancelled, so the gift card is not valid. If you think something is wrong, contact us at info@readypixelgo.se.",
       "notFoundTitle": "We couldn’t find a purchase",
       "notFound": "We couldn’t find a purchase for this link. If you have just paid, your gift card will arrive by email shortly.",
       "backToGiftCards": "Back to gift cards",
