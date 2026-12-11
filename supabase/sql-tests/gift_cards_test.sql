@@ -3,6 +3,14 @@
 -- on mismatch, RAISE NOTICE 'PASS <name>' otherwise. psql runs the file with
 -- ON_ERROR_STOP, so the first failure stops the run.
 
+DO $guard$
+BEGIN
+  IF coalesce(current_setting('giftcard.tests', true), '') <> 'on' THEN
+    RAISE EXCEPTION 'REFUSING TO RUN: this file is a destructive test-only script (it truncates gift card tables, deletes bookings and replaces functions). Run it only through supabase/sql-tests/run-gift-card-sql-tests.sh against a throwaway Postgres container. Never run it against a real database.';
+  END IF;
+END
+$guard$;
+
 -- ---------------------------------------------------------------------------
 -- Helpers (session-local, live in pg_temp)
 -- ---------------------------------------------------------------------------

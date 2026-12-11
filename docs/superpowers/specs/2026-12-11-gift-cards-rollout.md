@@ -191,7 +191,7 @@ deno test --node-modules-dir=none --no-lock --allow-env supabase/functions/
 Database tests (needs Docker Desktop running). It starts a throwaway Postgres in Docker, applies the migration twice, and runs all the checks. It must end with `ALL GIFT CARD SQL TESTS PASSED`:
 
 ```
-bash supabase/tests/run-gift-card-sql-tests.sh
+bash supabase/sql-tests/run-gift-card-sql-tests.sh
 ```
 
 Website build and code checks:

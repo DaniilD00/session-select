@@ -2,6 +2,14 @@
 -- migration depends on. Only used by run-gift-card-sql-tests.sh against a
 -- throwaway postgres container. Never apply this to a real project.
 
+DO $guard$
+BEGIN
+  IF coalesce(current_setting('giftcard.tests', true), '') <> 'on' THEN
+    RAISE EXCEPTION 'REFUSING TO RUN: this file is a destructive test-only script (it truncates gift card tables, deletes bookings and replaces functions). Run it only through supabase/sql-tests/run-gift-card-sql-tests.sh against a throwaway Postgres container. Never run it against a real database.';
+  END IF;
+END
+$guard$;
+
 -- Supabase roles. service_role bypasses RLS like it does on Supabase.
 DO $$
 BEGIN

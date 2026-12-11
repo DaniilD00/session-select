@@ -2,7 +2,13 @@
 # Runs the gift card migration + SQL tests against a throwaway Postgres 15
 # container. Needs Docker. No local psql required.
 #
-#   bash supabase/tests/run-gift-card-sql-tests.sh
+#   bash supabase/sql-tests/run-gift-card-sql-tests.sh
+#
+# These SQL files are DESTRUCTIVE (they truncate gift card tables, delete all
+# bookings and replace functions). They live in supabase/sql-tests, not
+# supabase/tests, so `supabase test db` never picks them up, and each file
+# refuses to run unless giftcard.tests=on is set. Only this script sets it,
+# and only against the throwaway container. Never point them at a real database.
 
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # keep Git Bash from rewriting /paths passed to docker
@@ -19,10 +25,28 @@ cleanup() {
 trap cleanup EXIT
 
 # Run a SQL file through psql inside the container (stdin, so no path mapping).
+# Sets giftcard.tests=on, which the destructive test files require.
 psql_file() {
   local file="$1" min_messages="${2:-notice}"
-  docker exec -i -e PGOPTIONS="-c client_min_messages=$min_messages" "$NAME" \
+  docker exec -i -e PGOPTIONS="-c client_min_messages=$min_messages -c giftcard.tests=on" "$NAME" \
     psql -U postgres -v ON_ERROR_STOP=1 -q -f - < "$file"
+}
+
+# Guard check: running a destructive file WITHOUT giftcard.tests=on must fail
+# with the guard's message. Anything else (it ran, or failed differently) is a failure.
+expect_guard_refuses() {
+  local file="$1" out
+  if out="$(docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$NAME" \
+      psql -U postgres -v ON_ERROR_STOP=1 -q -f - < "$file" 2>&1)"; then
+    echo "FAIL guard: $(basename "$file") ran without giftcard.tests=on" >&2
+    exit 1
+  fi
+  if ! grep -q "REFUSING TO RUN" <<<"$out"; then
+    echo "FAIL guard: $(basename "$file") failed, but not with the guard message:" >&2
+    echo "$out" >&2
+    exit 1
+  fi
+  echo "  PASS guard refuses $(basename "$file") without giftcard.tests=on"
 }
 
 # Run SQL from stdin, tuples only.
@@ -43,6 +67,9 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
+echo "== guard: destructive files refuse to run without giftcard.tests=on"
+expect_guard_refuses "$DIR/gift_cards_stub_schema.sql"
+
 echo "== stub schema"
 psql_file "$DIR/gift_cards_stub_schema.sql" warning
 
@@ -50,6 +77,9 @@ echo "== migration (run 1)"
 psql_file "$MIGRATION" warning
 echo "== migration (run 2, idempotency)"
 psql_file "$MIGRATION" warning
+
+echo "== guard (test file, schema in place)"
+expect_guard_refuses "$DIR/gift_cards_test.sql"
 
 echo "== SQL tests"
 # psql prints each RAISE NOTICE as "psql:<stdin>:LINE: NOTICE:  PASS name"; strip the prefix.
