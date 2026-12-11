@@ -8,6 +8,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { defaultSlotsForDate, fromMinutes, getLocation, getPricing, getTables, stockholmInstant, toMinutes } from "../_shared/locations.ts";
 import { checkPromoCode } from "../_shared/promos.ts";
 import { getClientIp, verifyTurnstile } from "../_shared/security.ts";
+import { normalizeGiftCardCode } from "../_shared/giftcards.ts";
+import { checkoutWithGiftCard } from "../_shared/giftcardRedeem.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") || "https://www.readypixelgo.se").split(",").map(o => o.trim());
 
@@ -27,6 +29,28 @@ const logStep = (step: string, details?: any) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
   console.log(`[CREATE-PAYMENT] ${step}${detailsStr}`);
 };
+
+// Same call stripe-webhook makes once a booking is paid. Never fails the request.
+async function sendBookingConfirmation(bookingId: string, location: string) {
+  try {
+    const emailResponse = await fetch(
+      `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-booking-confirmation`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        },
+        body: JSON.stringify({ bookingId, location }),
+      }
+    );
+    const emailResult = await emailResponse.json();
+    logStep("Confirmation email result", { emailResult });
+  } catch (emailError) {
+    // The booking is already marked paid
+    logStep("Email sending failed (non-fatal)", { error: String(emailError) });
+  }
+}
 
 serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
@@ -106,6 +130,19 @@ serve(async (req) => {
     const loc = getLocation(bookingData.location);
     const tables = getTables(loc.id);
     logStep("Location resolved", { location: loc.id, bookingsTable: tables.bookings });
+
+    // ── Gift card (presentkort), Ronneby only. Without a code everything below
+    // runs exactly as before. Only the reason is returned, never which codes exist.
+    const giftCardCode = normalizeGiftCardCode(bookingData.giftCardCode);
+    const giftCardInvalid = (reason: string) =>
+      new Response(JSON.stringify({ error: "gift_card_invalid", code: "gift_card_invalid", reason }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400,
+      });
+    if (giftCardCode && loc.id !== "ronneby") {
+      logStep("Rejected: gift card outside Ronneby");
+      return giftCardInvalid("inactive");
+    }
 
     // ── Closing date: nothing can be booked after the venue's last day ──
     // The UI already hides these dates; this is the check that actually holds,
@@ -267,7 +304,7 @@ serve(async (req) => {
       limit: 1
     });
     
-    let customerId;
+    let customerId: string | undefined;
     if (customers.data.length > 0) {
       customerId = customers.data[0].id;
       logStep("Existing customer found", { customerId });
@@ -305,7 +342,10 @@ serve(async (req) => {
       ? `${slotTimes[0]}-${fromMinutes(toMinutes(slotTimes[0]) + durationMinutes)}`
       : timeSlot;
 
-    const session = await stripe.checkout.sessions.create({
+    // Checkout session for `amountSek`. With a gift card it charges only what the
+    // card leaves and records the deduction; without one the session is exactly
+    // as before (amountSek = calculatedPrice, no gift card fields).
+    const checkoutParams = (amountSek: number, giftCardAmount = 0) => ({
       customer: customerId,
       customer_email: customerId ? undefined : email,
       line_items: [
@@ -314,9 +354,9 @@ serve(async (req) => {
             currency: "sek",
             product_data: {
               name: `Event Booking - ${bookingDate}`,
-              description: `Time: ${timeRangeLabel}${slotCount > 1 ? ` (${slotCount} slots)` : ""}, People: ${adults} adults + ${children} children`
+              description: `Time: ${timeRangeLabel}${slotCount > 1 ? ` (${slotCount} slots)` : ""}, People: ${adults} adults + ${children} children${giftCardAmount > 0 ? ` (presentkort −${giftCardAmount} kr)` : ""}`
             },
-            unit_amount: calculatedPrice * 100, // Convert to öre (Swedish cents)
+            unit_amount: amountSek * 100, // Convert to öre (Swedish cents)
             tax_behavior: "inclusive",
           },
           quantity: 1,
@@ -349,11 +389,10 @@ serve(async (req) => {
         payment_method: paymentMethod,
         discount_code: discountPercentFromPromo > 0 ? promoCode : "",
         discount_percent: discountPercent.toString(),
-        discount_amount: calculatedPrice.toString()
+        discount_amount: calculatedPrice.toString(),
+        ...(giftCardAmount > 0 ? { gift_card_amount: giftCardAmount.toString() } : {}),
       }
     });
-
-    logStep("Stripe session created", { sessionId: session.id });
 
     // Create one booking row per occupied slot — this keeps the existing
     // exact-match availability/blocking logic working unchanged for every
@@ -364,7 +403,7 @@ serve(async (req) => {
     // booking". Single-slot bookings (Solna, or Ronneby with slotCount=1)
     // get exactly one row with booking_group_id = null, unchanged from before.
     const groupId = slotCount > 1 ? crypto.randomUUID() : null;
-    const bookingRows = slotTimes.map((slot, idx) => ({
+    const buildBookingRows = (stripeSessionId: string | null) => slotTimes.map((slot, idx) => ({
       booking_date: bookingDate,
       time_slot: slot,
       adults,
@@ -374,7 +413,7 @@ serve(async (req) => {
       phone,
       payment_method: paymentMethod,
       payment_status: "pending",
-      stripe_session_id: session.id,
+      stripe_session_id: stripeSessionId,
       user_id: null,
       // null means "the location's normal session length" — same convention
       // the admin panel uses, so only a genuinely longer session is stored.
@@ -382,6 +421,36 @@ serve(async (req) => {
       booking_group_id: groupId,
       is_group_primary: idx === 0,
     }));
+
+    // ── With a gift card: insert, redeem, then Stripe only for what is left
+    // (spec §6, "create-payment changes"; see _shared/giftcardRedeem.ts). ──
+    if (giftCardCode) {
+      const result = await checkoutWithGiftCard({
+        supabase: supabaseClient,
+        stripe,
+        code: giftCardCode,
+        price: calculatedPrice,
+        rows: buildBookingRows(null),
+        createSession: (remaining: number, deducted: number) =>
+          stripe.checkout.sessions.create(checkoutParams(remaining, deducted)),
+        sendConfirmation: (bookingId: string) => sendBookingConfirmation(bookingId, loc.id),
+      });
+      if (result.kind === "invalid") return giftCardInvalid(result.reason);
+
+      const body = result.kind === "confirmed"
+        ? { confirmed: true, bookingId: result.bookingId }
+        : { url: result.url, bookingId: result.bookingId, sessionId: result.sessionId };
+      return new Response(JSON.stringify(body), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      });
+    }
+
+    const session = await stripe.checkout.sessions.create(checkoutParams(calculatedPrice));
+
+    logStep("Stripe session created", { sessionId: session.id });
+
+    const bookingRows = buildBookingRows(session.id);
 
     const { data: insertedRows, error: bookingError } = await supabaseClient
       .from(tables.bookings)

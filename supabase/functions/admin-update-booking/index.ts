@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import Stripe from "https://esm.sh/stripe@14.21.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { coveredSlotTimes, getLocation, getTables } from "../_shared/locations.ts";
 import { requireAdminCode } from "../_shared/security.ts";
@@ -18,6 +19,8 @@ const logStep = (step: string, details?: Record<string, unknown>) => {
   const extra = details ? ` - ${JSON.stringify(details)}` : "";
   console.log(`[ADMIN-UPDATE-BOOKING] ${step}${extra}`);
 };
+
+const PAID_JUST_NOW = "Den här bokningen har precis betalats. Ladda om schemat.";
 
 serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
@@ -153,6 +156,57 @@ serve(async (req) => {
     }
 
     if (action === "release") {
+      // A pending hold may still have an open Stripe checkout. Close it first,
+      // so the guest cannot pay after the slot (and any gift card money) has
+      // been given back. If Stripe says it is already paid, keep the booking.
+      const holdQuery = supabaseClient.from(tables.bookings).select("payment_status, stripe_session_id");
+      const { data: holdRows, error: holdError } = existingBooking.booking_group_id
+        ? await holdQuery.eq("booking_group_id", existingBooking.booking_group_id)
+        : await holdQuery.eq("id", bookingId);
+      if (holdError) throw holdError;
+
+      const openSessionIds = [
+        ...new Set(
+          (holdRows ?? [])
+            .filter((r: any) => r.payment_status === "pending" && r.stripe_session_id)
+            .map((r: any) => r.stripe_session_id as string)
+        ),
+      ];
+      if (openSessionIds.length > 0) {
+        const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
+        if (!stripeKey) {
+          throw new Error("STRIPE_SECRET_KEY is not set: cannot check the pending payment, booking not released");
+        }
+        const stripe = new Stripe(stripeKey, { apiVersion: "2023-10-16" });
+        // Never release on an uncertain answer: expire also fails when the guest
+        // completes the payment at this very moment.
+        const stripeFailed = (sessionId: string, err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          logStep("Release refused: Stripe check failed", { bookingId, sessionId, error: message });
+          return new Error(`Could not check the pending payment with Stripe, booking not released: ${message}`);
+        };
+        for (const sessionId of openSessionIds) {
+          let session: Stripe.Checkout.Session;
+          try {
+            session = await stripe.checkout.sessions.retrieve(sessionId);
+          } catch (err) {
+            throw stripeFailed(sessionId, err);
+          }
+          if (session.payment_status === "paid") {
+            logStep("Release refused: session already paid", { bookingId, sessionId });
+            throw new Error(PAID_JUST_NOW);
+          }
+          if (session.status === "open") {
+            try {
+              await stripe.checkout.sessions.expire(sessionId);
+            } catch (err) {
+              throw stripeFailed(sessionId, err);
+            }
+            logStep("Expired open checkout before release", { bookingId, sessionId });
+          }
+        }
+      }
+
       // Multi-slot bookings (Ronneby's consecutive-slots feature) share a
       // booking_group_id across their rows — release the whole group so the
       // admin doesn't have to cancel each linked slot one at a time.

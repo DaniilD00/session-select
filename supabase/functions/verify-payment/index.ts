@@ -24,9 +24,12 @@ function getCorsHeaders(req: Request) {
 const PUBLIC_BOOKING_FIELDS = [
   "id", "booking_date", "time_slot", "duration_minutes", "adults", "children",
   "total_price", "email", "phone", "payment_method", "payment_status",
+  "gift_card_amount",
 ] as const;
 const toPublicBooking = (row: any) =>
   row ? Object.fromEntries(PUBLIC_BOOKING_FIELDS.map((k) => [k, row[k] ?? null])) : null;
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const logStep = (step: string, details?: any) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
@@ -42,7 +45,40 @@ serve(async (req) => {
   try {
     logStep("Function started");
 
-    const { sessionId, location } = await req.json();
+    const { sessionId, location, bookingId } = await req.json();
+
+    // ── Booking paid entirely with a gift card: there is no Stripe session, so
+    // the success page asks by booking id instead. Read-only, no Stripe call,
+    // no email (create-payment already sent it). A random UUID is as hard to
+    // guess as a session id, and only such bookings are ever answered.
+    if (!sessionId && typeof bookingId === "string" && UUID_PATTERN.test(bookingId)) {
+      const supabaseClient = createClient(
+        Deno.env.get("SUPABASE_URL") ?? "",
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+        { auth: { persistSession: false } }
+      );
+      const { data: row, error } = await supabaseClient
+        .from(getTables("ronneby").bookings)
+        .select("*")
+        .eq("id", bookingId)
+        .maybeSingle();
+      if (error || !row || row.payment_method !== "giftcard" || row.payment_status !== "paid") {
+        logStep("Gift card booking not verified", { bookingId, error: error?.message });
+        return new Response(JSON.stringify({ error: "Could not verify payment" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 404,
+        });
+      }
+      return new Response(JSON.stringify({
+        success: true,
+        paymentStatus: "paid",
+        booking: toPublicBooking(row)
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      });
+    }
+
     if (!sessionId || typeof sessionId !== "string" || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) {
       throw new Error("Session ID is required");
     }
