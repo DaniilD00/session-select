@@ -3,7 +3,6 @@ import Stripe from "https://esm.sh/stripe@14.21.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getLocation, getTables } from "../_shared/locations.ts";
 import { activateGiftCardFromSession, stripeId, voidGiftCardByPaymentIntent } from "../_shared/giftcardActivation.ts";
-import { claimAndSendGiftCardEmail } from "../_shared/giftcardEmail.ts";
 
 const logStep = (step: string, details?: any) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
@@ -59,6 +58,9 @@ async function handleGiftCardEvent(event: Stripe.Event): Promise<Response | null
         return jsonResponse({ received: true, warning: "gift card not found" });
       }
 
+      // Loaded here, not at the top: if pdf-lib or resend ever fail to load,
+      // only gift card events break, never booking webhooks.
+      const { claimAndSendGiftCardEmail } = await import("../_shared/giftcardEmail.ts");
       const outcome = await claimAndSendGiftCardEmail(supabase, card.id);
       logStep("Gift card email outcome", { cardId: card.id, outcome });
       if (outcome === "failed") {
