@@ -9,7 +9,7 @@ import { defaultSlotsForDate, fromMinutes, getLocation, getPricing, getTables, s
 import { checkPromoCode } from "../_shared/promos.ts";
 import { getClientIp, verifyTurnstile } from "../_shared/security.ts";
 import { normalizeGiftCardCode } from "../_shared/giftcards.ts";
-import { checkoutWithGiftCard } from "../_shared/giftcardRedeem.ts";
+import { checkoutWithGiftCard, releaseHoldsForCode } from "../_shared/giftcardRedeem.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") || "https://www.readypixelgo.se").split(",").map(o => o.trim());
 
@@ -221,6 +221,13 @@ serve(async (req) => {
     const durationMinutes =
       toMinutes(slotTimes[slotTimes.length - 1]) - toMinutes(slotTimes[0]) + loc.sessionMinutes;
 
+    // ── Gift card: free this card's abandoned checkouts first (spec §6 step 2),
+    // before the abuse guard and availability check count them, so a guest who
+    // went back from Stripe can re-book the same slot with the card's full balance.
+    if (giftCardCode) {
+      await releaseHoldsForCode(supabaseClient, new Stripe(stripeKey, { apiVersion: "2023-10-16" }), giftCardCode);
+    }
+
     // ── Abuse guard: cap recent pending bookings per email ──
     const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
     const { count: recentPending } = await supabaseClient
@@ -423,7 +430,7 @@ serve(async (req) => {
     }));
 
     // ── With a gift card: insert, redeem, then Stripe only for what is left
-    // (spec §6, "create-payment changes"; see _shared/giftcardRedeem.ts). ──
+    // (spec §6 steps 3-7; step 2 ran before the availability check). ──
     if (giftCardCode) {
       const result = await checkoutWithGiftCard({
         supabase: supabaseClient,

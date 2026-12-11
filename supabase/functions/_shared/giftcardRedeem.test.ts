@@ -2,8 +2,10 @@ import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import {
   checkoutWithGiftCard,
   findOpenHoldsForCard,
+  heldOnCard,
   mapGiftCardRpcError,
   redeemGiftCard,
+  releaseHoldsForCode,
   releaseOpenHoldsForCard,
 } from "./giftcardRedeem.ts";
 
@@ -104,12 +106,18 @@ function fakeDb(
   return { client: { from, rpc }, tables, ops, rpcCalls };
 }
 
-// Checkout sessions by id. expire() only works on an open session, like Stripe.
+// Checkout sessions by id. Unknown ids reject (like a Stripe error); expire()
+// only works on an open session, like Stripe.
 function fakeStripe(sessions: Record<string, { status: string; payment_status: string }>) {
   const expired: string[] = [];
   const client = {
     checkout: {
       sessions: {
+        retrieve: (id: string) => {
+          const s = sessions[id];
+          if (!s) return Promise.reject(new Error(`No such checkout.session: ${id}`));
+          return Promise.resolve({ id, ...s });
+        },
         expire: (id: string) => {
           const s = sessions[id];
           if (!s || s.status !== "open") return Promise.reject(new Error(`session ${id} is not expirable`));
@@ -134,12 +142,15 @@ const tx = (booking_id: string, kind: string, amount: number, gift_card_id = CAR
   amount,
 });
 
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60 * 1000).toISOString();
+
 const booking = (id: string, payment_status: string, stripe_session_id: string | null, extra: Row = {}) => ({
   id,
   payment_status,
   stripe_session_id,
   booking_group_id: null,
   is_group_primary: true,
+  created_at: minutesAgo(10),
   ...extra,
 });
 
@@ -178,7 +189,35 @@ Deno.test("findOpenHoldsForCard: only pending bookings whose redeem was not refu
       booking("D", "pending", "cs_D"),
     ],
   });
-  assertEquals(await findOpenHoldsForCard(client, CARD_ID), [{ bookingId: "A", stripeSessionId: "cs_A" }]);
+  const holds = await findOpenHoldsForCard(client, CARD_ID);
+  assertEquals(holds.map((h) => [h.bookingId, h.stripeSessionId, h.amount]), [["A", "cs_A", 300]]);
+  assert(typeof holds[0].createdAt === "string");
+});
+
+Deno.test("heldOnCard: sums what unpaid, unrefunded bookings took from the card", async () => {
+  const { client } = fakeDb({
+    gift_card_transactions: [
+      tx("A", "redeem", -300), // pending -> held
+      tx("B", "redeem", -250), // pending, no session yet -> held
+      tx("C", "redeem", -400), // paid -> spent, not held
+      tx("D", "redeem", -150), // refunded -> not held
+      tx("D", "refund", 150),
+      tx("E", "redeem", -999, "other-card"),
+    ],
+    bookings_ronneby: [
+      booking("A", "pending", "cs_A"),
+      booking("B", "pending", null),
+      booking("C", "paid", "cs_C"),
+      booking("D", "cancelled", "cs_D"),
+      booking("E", "pending", "cs_E"),
+    ],
+  });
+  assertEquals(await heldOnCard(client, CARD_ID), 550);
+});
+
+Deno.test("heldOnCard: nothing held is 0", async () => {
+  const { client } = fakeDb({ gift_card_transactions: [] });
+  assertEquals(await heldOnCard(client, CARD_ID), 0);
 });
 
 Deno.test("findOpenHoldsForCard: no redeems means no booking query", async () => {
@@ -194,25 +233,26 @@ Deno.test("findOpenHoldsForCard: a DB error is thrown", async () => {
 
 /* -------------------------- releaseOpenHoldsForCard -------------------------- */
 
-Deno.test("releaseOpenHoldsForCard: expires open sessions and cancels their rows, skips paid ones", async () => {
+Deno.test("releaseOpenHoldsForCard: open sessions are expired and cancelled, expired ones cancelled, complete ones kept", async () => {
   const { client, tables } = fakeDb({
-    gift_card_transactions: [tx("A", "redeem", -300), tx("E", "redeem", -300), tx("F", "redeem", -300)],
+    gift_card_transactions: ["A", "E", "H", "P"].map((id) => tx(id, "redeem", -300)),
     bookings_ronneby: [
       // A: two-slot group on one open session
       booking("A", "pending", "cs_A", { booking_group_id: "gA" }),
       booking("A2", "pending", "cs_A", { booking_group_id: "gA", is_group_primary: false }),
-      // E: session already completed (paid) -> expire throws -> left alone
+      // E: Stripe already expired the session, the stale release has not run yet
       booking("E", "pending", "cs_E"),
-      // F: two-slot group whose session was never stored
-      booking("F", "pending", null, { booking_group_id: "gF" }),
-      booking("F2", "pending", null, { booking_group_id: "gF", is_group_primary: false }),
-      // someone else's booking that must not be touched
-      booking("Z", "pending", null, { booking_group_id: "gZ" }),
+      // H: async payment in flight (complete, unpaid) -> left alone
+      booking("H", "pending", "cs_H"),
+      // P: paid, webhook not processed yet -> left alone
+      booking("P", "pending", "cs_P"),
     ],
   });
   const stripe = fakeStripe({
     cs_A: { status: "open", payment_status: "unpaid" },
-    cs_E: { status: "complete", payment_status: "paid" },
+    cs_E: { status: "expired", payment_status: "unpaid" },
+    cs_H: { status: "complete", payment_status: "unpaid" },
+    cs_P: { status: "complete", payment_status: "paid" },
   });
 
   const released = await releaseOpenHoldsForCard(client, stripe.client, CARD_ID);
@@ -220,10 +260,30 @@ Deno.test("releaseOpenHoldsForCard: expires open sessions and cancels their rows
   assertEquals(released, 2);
   assertEquals(stripe.expired, ["cs_A"]);
   const status = Object.fromEntries(tables.bookings_ronneby.map((r) => [r.id, r.payment_status]));
-  assertEquals(status, { A: "cancelled", A2: "cancelled", E: "pending", F: "cancelled", F2: "cancelled", Z: "pending" });
+  assertEquals(status, { A: "cancelled", A2: "cancelled", E: "cancelled", H: "pending", P: "pending" });
 });
 
-Deno.test("releaseOpenHoldsForCard: a failing hold does not stop the others", async () => {
+Deno.test("releaseOpenHoldsForCard: a hold without a session is cancelled only after 2 minutes", async () => {
+  const { client, tables } = fakeDb({
+    gift_card_transactions: [tx("F", "redeem", -300), tx("Y", "redeem", -300)],
+    bookings_ronneby: [
+      // F: crashed create-payment, two-slot group, 5 minutes old
+      booking("F", "pending", null, { booking_group_id: "gF", created_at: minutesAgo(5) }),
+      booking("F2", "pending", null, { booking_group_id: "gF", is_group_primary: false, created_at: minutesAgo(5) }),
+      // Y: a create-payment still running, 30 seconds old
+      booking("Y", "pending", null, { created_at: minutesAgo(0.5) }),
+      // someone else's group that must not be touched
+      booking("Z", "pending", null, { booking_group_id: "gZ", created_at: minutesAgo(5) }),
+    ],
+  });
+  const stripe = fakeStripe({});
+
+  assertEquals(await releaseOpenHoldsForCard(client, stripe.client, CARD_ID), 1);
+  const status = Object.fromEntries(tables.bookings_ronneby.map((r) => [r.id, r.payment_status]));
+  assertEquals(status, { F: "cancelled", F2: "cancelled", Y: "pending", Z: "pending" });
+});
+
+Deno.test("releaseOpenHoldsForCard: a Stripe error skips that hold only", async () => {
   const { client, tables } = fakeDb({
     gift_card_transactions: [tx("A", "redeem", -300), tx("B", "redeem", -300)],
     bookings_ronneby: [booking("A", "pending", "cs_gone"), booking("B", "pending", "cs_B")],
@@ -231,6 +291,51 @@ Deno.test("releaseOpenHoldsForCard: a failing hold does not stop the others", as
   const stripe = fakeStripe({ cs_B: { status: "open", payment_status: "unpaid" } });
   assertEquals(await releaseOpenHoldsForCard(client, stripe.client, CARD_ID), 1);
   assertEquals(tables.bookings_ronneby.map((r) => r.payment_status), ["pending", "cancelled"]);
+});
+
+Deno.test("releaseOpenHoldsForCard: expire failing (guest paying right now) leaves the hold", async () => {
+  const { client, tables } = fakeDb({
+    gift_card_transactions: [tx("A", "redeem", -300)],
+    bookings_ronneby: [booking("A", "pending", "cs_A")],
+  });
+  const stripe = fakeStripe({ cs_A: { status: "open", payment_status: "unpaid" } });
+  stripe.client.checkout.sessions.expire = () => Promise.reject(new Error("session is not expirable"));
+  assertEquals(await releaseOpenHoldsForCard(client, stripe.client, CARD_ID), 0);
+  assertEquals(tables.bookings_ronneby[0].payment_status, "pending");
+});
+
+/* ----------------------------- releaseHoldsForCode ---------------------------- */
+
+Deno.test("releaseHoldsForCode: frees the card's abandoned checkout", async () => {
+  const { client, tables } = fakeDb({
+    gift_cards: [{ id: CARD_ID, code: CODE }],
+    gift_card_transactions: [tx("old", "redeem", -900)],
+    bookings_ronneby: [booking("old", "pending", "cs_old")],
+  });
+  const stripe = fakeStripe({ cs_old: { status: "open", payment_status: "unpaid" } });
+  assertEquals(await releaseHoldsForCode(client, stripe.client, "k7qm-3xpd-9fht-w2nc"), 1);
+  assertEquals(stripe.expired, ["cs_old"]);
+  assertEquals(tables.bookings_ronneby[0].payment_status, "cancelled");
+});
+
+Deno.test("releaseHoldsForCode: malformed code touches nothing", async () => {
+  const { client, ops } = fakeDb({});
+  assertEquals(await releaseHoldsForCode(client, fakeStripe({}).client, "ABC"), 0);
+  assertEquals(ops.length, 0);
+});
+
+Deno.test("releaseHoldsForCode: unknown card skips the hold lookup", async () => {
+  const { client, ops } = fakeDb({ gift_cards: [] });
+  assertEquals(await releaseHoldsForCode(client, fakeStripe({}).client, CODE), 0);
+  assertEquals(ops.filter((o) => o.table === "gift_card_transactions").length, 0);
+});
+
+Deno.test("releaseHoldsForCode: a DB error never throws", async () => {
+  const { client } = fakeDb(
+    { gift_cards: [{ id: CARD_ID, code: CODE }] },
+    { failOn: (op) => (op.table === "gift_card_transactions" ? { message: "db down" } : null) },
+  );
+  assertEquals(await releaseHoldsForCode(client, fakeStripe({}).client, CODE), 0);
 });
 
 /* ------------------------------- redeemGiftCard ------------------------------ */
@@ -429,9 +534,9 @@ Deno.test("checkout: fully covered rows cancelled concurrently are not confirmed
   assertEquals(h.confirmations, []);
 });
 
-Deno.test("checkout: a guest's earlier abandoned hold on the card is released first", async () => {
+Deno.test("checkout: does not release holds itself (create-payment does that before its availability check)", async () => {
   const h = checkoutHarness({
-    deducted: 900,
+    deducted: 500,
     tables: {
       gift_cards: [{ id: CARD_ID, code: CODE }],
       gift_card_transactions: [tx("old", "redeem", -900)],
@@ -439,29 +544,8 @@ Deno.test("checkout: a guest's earlier abandoned hold on the card is released fi
     },
     sessions: { cs_old: { status: "open", payment_status: "unpaid" } },
   });
-  const r = await h.run();
-  assertEquals(r.kind, "confirmed");
-  assertEquals(h.stripe.expired, ["cs_old"]);
-  const old = h.bookings().find((b) => b.id === "old")!;
-  assertEquals(old.payment_status, "cancelled");
-  // released before the new rows were inserted and redeemed
-  const cancelIdx = h.db.ops.findIndex((o) => o.mode === "update" && (o.payload as Row).payment_status === "cancelled");
-  const insertIdx = h.db.ops.findIndex((o) => o.mode === "insert");
-  assert(cancelIdx >= 0 && cancelIdx < insertIdx);
-});
-
-Deno.test("checkout: failing to look up earlier holds does not block the booking", async () => {
-  const h = checkoutHarness({
-    deducted: 500,
-    failOn: (op) => (op.table === "gift_card_transactions" ? { message: "db down" } : null),
-  });
-  const r = await h.run();
-  assertEquals(r.kind, "checkout");
-});
-
-Deno.test("checkout: a code with no card skips the release step and lets redeem refuse it", async () => {
-  const h = checkoutHarness({ tables: { gift_cards: [] }, rpcError: "GIFT_CARD_NOT_FOUND" });
-  const r = await h.run();
-  assertEquals(r, { kind: "invalid", reason: "not_found" });
-  assertEquals(h.db.ops.filter((o) => o.table === "gift_card_transactions").length, 0);
+  await h.run();
+  assertEquals(h.stripe.expired, []);
+  assertEquals(h.bookings().find((b) => b.id === "old")!.payment_status, "pending");
+  assertEquals(h.db.ops.filter((o) => o.table === "gift_card_transactions" || o.table === "gift_cards").length, 0);
 });

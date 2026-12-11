@@ -36,57 +36,81 @@ export function mapGiftCardRpcError(message: string | undefined): GiftCardFailRe
   return RPC_ERRORS.find(([code]) => message.includes(code))?.[1] ?? "unknown";
 }
 
+export interface GiftCardHold {
+  bookingId: string; // primary row of the booking
+  stripeSessionId: string | null;
+  createdAt: string | null;
+  amount: number; // kr the booking took from the card (positive)
+}
+
 // Bookings still waiting for payment that took money from this card: a redeem
 // row without a refund row, and the booking (primary row) still 'pending'.
-export async function findOpenHoldsForCard(
-  supabase: any,
-  cardId: string,
-): Promise<{ bookingId: string; stripeSessionId: string | null }[]> {
+export async function findOpenHoldsForCard(supabase: any, cardId: string): Promise<GiftCardHold[]> {
   const { data: txs, error } = await supabase
     .from("gift_card_transactions")
-    .select("booking_id, kind")
+    .select("booking_id, kind, amount")
     .eq("gift_card_id", cardId)
     .in("kind", ["redeem", "refund"]);
   if (error) throw new Error(`Reading gift card transactions failed: ${error.message}`);
 
-  const redeemed = new Set<string>();
+  const redeemed = new Map<string, number>();
   const refunded = new Set<string>();
   for (const t of txs ?? []) {
     if (!t.booking_id) continue;
-    (t.kind === "redeem" ? redeemed : refunded).add(t.booking_id);
+    if (t.kind === "redeem") redeemed.set(t.booking_id, Math.abs(Number(t.amount) || 0));
+    else refunded.add(t.booking_id);
   }
-  const candidates = [...redeemed].filter((id) => !refunded.has(id));
+  const candidates = [...redeemed.keys()].filter((id) => !refunded.has(id));
   if (candidates.length === 0) return [];
 
   const { data: rows, error: rowsError } = await supabase
     .from(BOOKINGS)
-    .select("id, stripe_session_id")
+    .select("id, stripe_session_id, created_at")
     .in("id", candidates)
     .eq("payment_status", "pending");
   if (rowsError) throw new Error(`Reading held bookings failed: ${rowsError.message}`);
 
-  return (rows ?? []).map((r: any) => ({ bookingId: r.id, stripeSessionId: r.stripe_session_id ?? null }));
+  return (rows ?? []).map((r: any) => ({
+    bookingId: r.id,
+    stripeSessionId: r.stripe_session_id ?? null,
+    createdAt: r.created_at ?? null,
+    amount: redeemed.get(r.id) ?? 0,
+  }));
 }
 
+// What this card has tied up in unpaid checkouts. check-gift-card shows it,
+// because create-payment frees those holds before it redeems.
+export async function heldOnCard(supabase: any, cardId: string): Promise<number> {
+  const holds = await findOpenHoldsForCard(supabase, cardId);
+  return holds.reduce((sum, h) => sum + h.amount, 0);
+}
+
+// A hold without a session this old belongs to a create-payment call that
+// crashed between redeeming and storing the session; younger ones may still be
+// in progress.
+const STALE_SESSIONLESS_HOLD_MS = 2 * 60 * 1000;
+
 // Cancels one hold. Returns true when rows were cancelled (the trigger then
-// refunds the card). Throws when the checkout cannot be expired, which is what
-// happens for a session that was already paid: that hold is left alone.
-async function releaseHold(
-  supabase: any,
-  stripe: any,
-  hold: { bookingId: string; stripeSessionId: string | null },
-): Promise<boolean> {
+// refunds the card). A Stripe error is thrown and the caller skips the hold.
+async function releaseHold(supabase: any, stripe: any, hold: GiftCardHold): Promise<boolean> {
   let match: (q: any) => any;
   if (hold.stripeSessionId) {
     const sessionId = hold.stripeSessionId;
-    // Stripe only expires an open session, so after this nobody can pay it.
-    const session = await stripe.checkout.sessions.expire(sessionId);
-    if (session?.payment_status === "paid") return false;
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (session?.status === "open") {
+      // After this nobody can pay it.
+      await stripe.checkout.sessions.expire(sessionId);
+    } else if (session?.status !== "expired") {
+      // complete (paid, or an async payment still on its way): leave it.
+      return false;
+    }
+    // expired: can never be paid any more.
     match = (q) => q.eq("stripe_session_id", sessionId);
   } else {
-    // No session stored yet (another checkout for this card still running, or
-    // one that crashed). Only touch rows that still have no session: once a
-    // session is stored, the guest may be paying it.
+    const createdMs = hold.createdAt ? new Date(hold.createdAt).getTime() : NaN;
+    if (!(Date.now() - createdMs > STALE_SESSIONLESS_HOLD_MS)) return false;
+    // Only touch rows that still have no session: once a session is stored,
+    // the guest may be paying it.
     const { data: row, error } = await supabase
       .from(BOOKINGS)
       .select("booking_group_id")
@@ -107,7 +131,9 @@ async function releaseHold(
 }
 
 // Frees money this card has tied up in abandoned checkouts, e.g. a guest who
-// went back from Stripe to change the time. Returns how many holds were released.
+// went back from Stripe to change the time. Open sessions are expired first;
+// paid/completing ones are left alone; a hold whose Stripe lookup fails is
+// skipped. Returns how many holds were released.
 export async function releaseOpenHoldsForCard(supabase: any, stripe: any, cardId: string): Promise<number> {
   const holds = await findOpenHoldsForCard(supabase, cardId);
   let released = 0;
@@ -119,6 +145,25 @@ export async function releaseOpenHoldsForCard(supabase: any, stripe: any, cardId
     }
   }
   return released;
+}
+
+// Spec §6 step 2 by code: create-payment calls this before its availability
+// check, so a guest who backed out of Stripe can re-book the same slot and the
+// card has its money back. Best effort, never throws: redeem decides.
+export async function releaseHoldsForCode(supabase: any, stripe: any, code: string): Promise<number> {
+  const normalized = normalizeGiftCardCode(code);
+  if (!isWellFormedGiftCardCode(normalized)) return 0;
+  try {
+    const { data: card, error } = await supabase.from("gift_cards").select("id").eq("code", normalized).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!card) return 0;
+    const released = await releaseOpenHoldsForCard(supabase, stripe, card.id);
+    if (released > 0) logStep("Released earlier holds", { cardId: card.id, released });
+    return released;
+  } catch (err) {
+    logStep("Could not release earlier holds, continuing", { error: errorText(err) });
+    return 0;
+  }
 }
 
 export async function redeemGiftCard(
@@ -177,25 +222,14 @@ export type GiftCardCheckoutResult =
   | { kind: "checkout"; bookingId: string; sessionId: string; url: string | null }
   | { kind: "invalid"; reason: GiftCardFailReason };
 
-// Steps 2-7 of spec §6 "create-payment changes". Returns "invalid" when the card
-// cannot be used; throws (after cancelling its rows) on any other failure.
+// Steps 3-7 of spec §6 "create-payment changes" (step 2 is releaseHoldsForCode,
+// which create-payment runs before its availability check). Returns "invalid"
+// when the card cannot be used; throws (after cancelling its rows) on any other
+// failure.
 export async function checkoutWithGiftCard(opts: GiftCardCheckoutOptions): Promise<GiftCardCheckoutResult> {
   const { supabase, stripe, price } = opts;
   const code = normalizeGiftCardCode(opts.code);
   if (!isWellFormedGiftCardCode(code)) return { kind: "invalid", reason: "not_found" };
-
-  // 2. Free the card from this guest's earlier abandoned attempt. Best effort:
-  // redeem below is what decides whether the card can pay.
-  try {
-    const { data: card, error } = await supabase.from("gift_cards").select("id").eq("code", code).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (card) {
-      const released = await releaseOpenHoldsForCard(supabase, stripe, card.id);
-      if (released > 0) logStep("Released earlier holds", { cardId: card.id, released });
-    }
-  } catch (err) {
-    logStep("Could not release earlier holds, continuing", { error: errorText(err) });
-  }
 
   // 3. Insert the booking rows, pending and without a session.
   const rows = opts.rows.map((r) => ({ ...r, stripe_session_id: null }));

@@ -7,6 +7,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { isWellFormedGiftCardCode, normalizeGiftCardCode } from "../_shared/giftcards.ts";
+import { heldOnCard } from "../_shared/giftcardRedeem.ts";
 import { allowRateLimited, getClientIp } from "../_shared/security.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") || "https://www.readypixelgo.se").split(",").map((o) => o.trim());
@@ -57,7 +58,7 @@ serve(async (req) => {
 
     const { data: card, error } = await supabase
       .from("gift_cards")
-      .select("status, balance, expires_at")
+      .select("id, status, balance, expires_at")
       .eq("code", code)
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -69,11 +70,16 @@ serve(async (req) => {
     if (card.expires_at && new Date(card.expires_at).getTime() <= Date.now()) {
       return json({ valid: false, reason: "expired" });
     }
-    if (!(card.balance > 0)) {
+
+    // Money tied up in unpaid checkouts with this card (e.g. the guest went back
+    // from Stripe). create-payment frees those before it redeems, so the form
+    // previews with balance + held.
+    const held = await heldOnCard(supabase, card.id);
+    if (!(card.balance + held > 0)) {
       return json({ valid: false, reason: "empty" });
     }
 
-    return json({ valid: true, balance: card.balance, expiresAt: card.expires_at });
+    return json({ valid: true, balance: card.balance, held, expiresAt: card.expires_at });
   } catch (error) {
     console.error("[CHECK-GIFT-CARD] Error:", error instanceof Error ? error.message : String(error));
     return json({ error: "Could not check gift card" }, 500);
