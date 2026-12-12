@@ -71,6 +71,20 @@ export function formatGiftCardCode(code: string): string {
   return code.match(/.{1,4}/g)?.join("-") ?? "";
 }
 
+// Live formatting for the code input: whatever is typed or pasted becomes
+// "XXXX-XXXX-XXXX-XXXX", capped at 16 code characters. A dash appears only once
+// the next group starts, so backspace never fights a trailing dash.
+export function formatGiftCardCodeInput(raw: string): string {
+  return formatGiftCardCode(normalizeGiftCardCode(raw).slice(0, GIFT_CODE_LENGTH));
+}
+
+// Where the caret belongs after formatGiftCardCodeInput: right after the same
+// number of code characters that preceded it in the raw value.
+export function giftCardInputCaret(raw: string, caret: number): number {
+  const n = Math.min(normalizeGiftCardCode(raw.slice(0, caret)).length, GIFT_CODE_LENGTH);
+  return n === 0 ? 0 : n + Math.floor((n - 1) / 4);
+}
+
 export function isWellFormedGiftCardCode(code: string): boolean {
   return typeof code === "string" && WELL_FORMED_CODE.test(code);
 }

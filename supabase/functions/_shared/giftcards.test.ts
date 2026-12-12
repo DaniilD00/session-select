@@ -3,7 +3,9 @@ import {
   cleanGiftText,
   computeGiftCardExpiry,
   formatGiftCardCode,
+  formatGiftCardCodeInput,
   generateGiftCardCode,
+  giftCardInputCaret,
   isValidGiftCardAmount,
   isWellFormedGiftCardCode,
   normalizeGiftCardCode,
@@ -30,6 +32,33 @@ Deno.test("normalize", () => {
   assertEquals(normalizeGiftCardCode(null), "");
 });
 Deno.test("format", () => assertEquals(formatGiftCardCode("K7QM3XPD9FHTW2NC"), "K7QM-3XPD-9FHT-W2NC"));
+Deno.test("input format: pasted plain code gets dashes", () =>
+  assertEquals(formatGiftCardCodeInput("RBWQCBSNPHQGXP63"), "RBWQ-CBSN-PHQG-XP63"));
+Deno.test("input format: dash appears only once the next group starts", () => {
+  assertEquals(formatGiftCardCodeInput("RBW"), "RBW");
+  assertEquals(formatGiftCardCodeInput("RBWQ"), "RBWQ");
+  assertEquals(formatGiftCardCodeInput("RBWQC"), "RBWQ-C");
+  assertEquals(formatGiftCardCodeInput("RBWQ-"), "RBWQ");
+  assertEquals(formatGiftCardCodeInput(""), "");
+});
+Deno.test("input format: lower case, spaces, extra dashes and overflow", () => {
+  assertEquals(formatGiftCardCodeInput(" rbwq cbsn-phqg--xp63 "), "RBWQ-CBSN-PHQG-XP63");
+  assertEquals(formatGiftCardCodeInput("RBWQ-CBSN-PHQG-XP63"), "RBWQ-CBSN-PHQG-XP63");
+  assertEquals(formatGiftCardCodeInput("RBWQCBSNPHQGXP63EXTRA"), "RBWQ-CBSN-PHQG-XP63");
+});
+Deno.test("input caret: stays after the same code character", () => {
+  // typed 5th char at the end: "RBWQC" caret 5 -> "RBWQ-C" caret 6
+  assertEquals(giftCardInputCaret("RBWQC", 5), 6);
+  // caret right after 4th char stays before the dash
+  assertEquals(giftCardInputCaret("RBWQCB", 4), 4);
+  // edit in the middle of a formatted value: "RBWXQ-CBSN" caret 4 (after X)
+  assertEquals(giftCardInputCaret("RBWXQ-CBSN", 4), 4);
+  // caret after "RBWQ-CB" (7 raw incl. dash) -> 6 code chars -> index 7
+  assertEquals(giftCardInputCaret("RBWQ-CBSN", 7), 7);
+  assertEquals(giftCardInputCaret("", 0), 0);
+  // more than 16 code chars before the caret is capped at the end
+  assertEquals(giftCardInputCaret("RBWQCBSNPHQGXP63EXTRA", 21), 19);
+});
 Deno.test("wellFormed rejects ambiguous chars", () => assertEquals(isWellFormedGiftCardCode("K7QM3XPD9FHTW2N0"), false));
 Deno.test("amount", () => {
   assert(isValidGiftCardAmount(100)); assert(isValidGiftCardAmount(2000));

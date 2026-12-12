@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { normalizeGiftCardCode, previewGiftCardDeduction } from "@/lib/giftCard";
+import {
+  formatGiftCardCodeInput,
+  giftCardInputCaret,
+  normalizeGiftCardCode,
+  previewGiftCardDeduction,
+} from "@/lib/giftCard";
 
 export interface AppliedGiftCard {
   code: string;
@@ -30,6 +35,18 @@ export const GiftCardField = ({ price, applied, onApply, onRemove }: GiftCardFie
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorReason, setErrorReason] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const caretRef = useRef<number | null>(null);
+
+  // Formatting adds or removes dashes, which would throw the caret to the end;
+  // put it back after the same code character.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (caretRef.current !== null && el && document.activeElement === el) {
+      el.setSelectionRange(caretRef.current, caretRef.current);
+    }
+    caretRef.current = null;
+  }, [input]);
 
   const handleApply = async () => {
     const code = normalizeGiftCardCode(input);
@@ -87,22 +104,27 @@ export const GiftCardField = ({ price, applied, onApply, onRemove }: GiftCardFie
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+        className="text-sm text-muted-foreground underline decoration-muted-foreground/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground"
       >
-        🎁 {t("booking.giftCard.toggle")}
+        {t("booking.giftCard.toggle")}
       </button>
       {open && (
         <div className="mt-3 space-y-2">
           <div className="flex gap-2 max-sm:flex-col">
             <Input
+              ref={inputRef}
               placeholder={t("booking.giftCard.placeholder")}
               aria-label={t("booking.giftCard.codeLabel")}
               value={input}
               data-cs-mask
               autoComplete="off"
               autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               onChange={(e) => {
-                setInput(e.target.value);
+                const raw = e.target.value;
+                caretRef.current = giftCardInputCaret(raw, e.target.selectionStart ?? raw.length);
+                setInput(formatGiftCardCodeInput(raw));
                 if (errorReason) setErrorReason(null);
               }}
               onKeyDown={(e) => {
